@@ -1,0 +1,8 @@
+{
+  "name": "highway-kp-streetview",
+  "version": "0.1.0-beta.1",
+  "private": true,
+  "description": "Google Street View KP overlay userscript",
+  "scripts": {"test": "node --test", "check": "node --check highway-kp-streetview.user.js"},
+  "engines": {"node": ">=22"}
+}

@@ -1,0 +1,70 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const source = fs.readFileSync(require.resolve("../highway-kp-streetview.user.js"), "utf8");
+const {parseStreetViewUrl: parse, coordinateKey, nearestUrl, resultView, retryDelay} = require("../highway-kp-streetview.user.js");
+test("Street View URL variants use the panorama coordinate, never a place pin or camera angle", () => {
+  assert.deepEqual(parse("https://www.google.com/maps/@34.4429,134.8736,3a,75y,180h,90t/data=!1e1"), {lat:34.4429,lon:134.8736});
+  assert.deepEqual(parse("https://www.google.co.jp/maps/place/Test/@35.1,139.2,27a,75y/data=!3m7!1e1!3m5!3d10!4d20"), {lat:35.1,lon:139.2});
+  assert.deepEqual(parse("https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=-35.1%2C139.2&heading=180"), {lat:-35.1,lon:139.2});
+  assert.deepEqual(parse("https://www.google.com/maps/@35.2,139.3,3a,70y?map_action=pano&viewpoint=10,20"), {lat:35.2,lon:139.3});
+  for (const url of ["garbage","https://www.google.com/maps/@35,139,15z", "https://www.google.com/maps/@35,139,100a,35y", "https://www.google.com/maps/@?map_action=pano&pano=unknown", "https://www.google.com/maps/@91,139,3a,75y", "https://evil.test/maps/@35,139,3a,75y"]) assert.equal(parse(url), null, url);
+});
+test("camera rotation shares a cache key, and no heading or Google URL is sent to the API", () => {
+  const a=parse("https://www.google.com/maps/@35,139,3a,75y,10h,90t");
+  const b=parse("https://www.google.com/maps/@35,139,3a,75y,250h,80t");
+  assert.equal(coordinateKey(a),coordinateKey(b));
+  const url=new URL(nearestUrl(a,"c3"));
+  assert.deepEqual([...url.searchParams.keys()],["lat","lon","route"]);
+  assert.equal(url.hostname,"highway-kp-viewer.pages.dev");
+});
+test("local KP is displayed, off-road values hidden, malformed responses rejected", () => {
+  const data={route:"e6",section:"sendai-tobu",direction:"down",directionLabel:"外回り",kp:320,localKp:20.123456,distanceM:8,ambiguous:true};
+  const view=resultView(data);assert.equal(view.kp,"20.123");assert.equal(view.direction,"外回り");assert.equal(view.ambiguous,true);
+  assert.equal(resultView({...data,distanceM:101}).outside,true);
+  assert.equal(resultView({...data,localKp:0}).kp,"0");
+  assert.throws(()=>resultView({...data,localKp:-1}));assert.throws(()=>resultView({route:"e6",kp:20}));
+});
+test("rate-limit waits respect both server Retry-After and minimum waits", () => {
+  assert.equal(retryDelay(429,"Retry-After: 120\r\n",0),120000);
+  assert.equal(retryDelay(503,"retry-after: 1",0),30000);
+  assert.equal(retryDelay(429,"",0),60000);
+  assert.equal(retryDelay(429,"Retry-After: Thu, 01 Jan 1970 00:02:00 GMT",0),120000);
+  assert.equal(retryDelay(422,"",0),0);
+});
+
+function harness() {
+  let now=100000,tick,requests=[];
+  const elements=new Map();
+  const element=()=>({textContent:"",hidden:false,disabled:false,value:"",classList:{toggle(){},add(){}},setAttribute(){},addEventListener(type,cb){this[type]=cb;},append(){}});
+  const root={set innerHTML(value){},getElementById(id){if(!elements.has(id))elements.set(id,element());return elements.get(id);}};
+  const host=element();host.attachShadow=()=>root;
+  const doc={hidden:false,documentElement:{append(){}},createElement:()=>host,addEventListener(type,cb){this[type]=cb;}};
+  const location={href:"https://www.google.com/maps/@35,139,3a,75y,10h,90t"};
+  const context={URL,console,document:doc,location,Date:{now:()=>now,parse:Date.parse},window:{addEventListener(){}},
+    GM_getValue:()=>({}),GM_setValue(){},GM_registerMenuCommand(){},setInterval(cb){tick=cb;},
+    GM_xmlhttpRequest(options){const request={options,aborted:false,abort(){this.aborted=true;options.onabort();}};requests.push(request);return request;}};
+  vm.runInNewContext(source,context);
+  return {elements,doc,location,requests,advance(ms){now+=ms;tick();},tick:()=>tick(),reply(i,data,status=200,headers=""){requests[i].options.onload({status,responseText:JSON.stringify(data),responseHeaders:headers});}};
+}
+const response={route:"e28",direction:"down",kp:44.4,localKp:44.4,distanceM:5};
+test("runtime waits, avoids idle/rotation calls and discards stale responses during movement", () => {
+  const h=harness();assert.equal(h.requests.length,0);h.advance(901);assert.equal(h.requests.length,1);
+  h.location.href="https://www.google.com/maps/@35.1,139.1,3a,75y";h.tick();assert.equal(h.requests[0].aborted,true);
+  h.reply(0,response);assert.equal(h.elements.get("kp").textContent,"--");
+  h.advance(3000);assert.equal(h.requests.length,2);h.reply(1,response);assert.equal(h.elements.get("kp").textContent,"44.4");
+  h.location.href="https://www.google.com/maps/@35.1,139.1,3a,75y,250h,80t";
+  h.advance(60000);assert.equal(h.requests.length,2);
+  h.elements.get("refresh").onclick();h.advance(1000);assert.equal(h.requests.length,3);
+});
+test("runtime stops in hidden tabs, paused state and normal maps; rate limits block manual retries", () => {
+  const h=harness();h.advance(901);h.reply(0,{},429,"Retry-After: 120");
+  h.elements.get("refresh").onclick();h.advance(5000);assert.equal(h.requests.length,1);
+  h.advance(120000);assert.equal(h.requests.length,2);h.reply(1,response);
+  h.elements.get("toggle").onclick();h.location.href="https://www.google.com/maps/@35.2,139.2,3a,75y";h.advance(5000);assert.equal(h.requests.length,2);
+  h.elements.get("toggle").onclick();h.doc.hidden=true;h.doc.visibilitychange();h.advance(5000);assert.equal(h.requests.length,2);
+  h.doc.hidden=false;h.doc.visibilitychange();h.advance(1000);assert.equal(h.requests.length,3);
+  h.location.href="https://www.google.com/maps/@35.2,139.2,15z";h.tick();assert.equal(h.requests[2].aborted,true);
+  h.reply(2,response);assert.equal(h.elements.get("kp").textContent,"--");
+});
