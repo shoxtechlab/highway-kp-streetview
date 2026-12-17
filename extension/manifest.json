@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Street View KP Viewer",
+  "version": "0.2.0",
+  "version_name": "0.2.0-beta.1",
+  "description": "Googleストリートビューの地点付近の路線・方向・KPを表示します。",
+  "permissions": ["storage"],
+  "host_permissions": ["https://highway-kp-viewer.pages.dev/*"],
+  "background": {"service_worker":"service-worker.js"},
+  "content_scripts": [{"matches":["https://www.google.com/maps","https://www.google.com/maps/*","https://www.google.co.jp/maps","https://www.google.co.jp/maps/*"],"js":["content.js"],"run_at":"document_idle"}],
+  "action": {"default_title":"Street View KP Viewer","default_popup":"popup.html"}
+}

@@ -1,10 +1,28 @@
 # Street View KP Viewer
 
-Googleマップのストリートビューを見ながら、撮影地点付近の収録路線・方向・キロポストを確認するTampermonkeyユーザースクリプトです。
+Googleマップのストリートビューを見ながら、撮影地点付近の収録路線・方向・キロポストを確認するツールです。Chrome／Edge向け拡張機能版とTampermonkey版を同じリポジトリで配布します。
 
-Highway KP Viewerの既存APIを使います。本体とは独立したリポジトリで、線形データは含みません。初期試作版：**0.1.0-beta.1**。
+Highway KP Viewerの既存APIを使います。本体とは独立したリポジトリで、線形データは含みません。試作版：**0.2.0-beta.1**。ストアへの公開は行っていません。
 
-## インストール
+## 拡張機能版を導入する
+
+1. [リリースから拡張機能ZIP](https://github.com/shoxtechlab/highway-kp-streetview/releases/tag/v0.2.0-beta.1)をダウンロードして展開します。
+2. Chromeは`chrome://extensions/`、Edgeは`edge://extensions/`を開きます。
+3. 「デベロッパーモード」をオンにして「パッケージ化されていない拡張機能を読み込む」（Edgeでは「展開して読み込み」）を選びます。
+4. `manifest.json`が入っている展開フォルダを選びます。ソース一式を取得した場合は`extension/`フォルダです。
+5. Googleマップを再読み込みしてストリートビューを開きます。ツールバーにピン留めすると検索のオン・オフと路線指定ができます。
+
+更新時は展開先のファイルを新しいものへ置き換え、拡張機能一覧の再読み込みボタンを押し、Googleマップも再読み込みします。展開フォルダは使い続けるので削除しないでください。
+
+### Tampermonkey版との併用
+
+**Tampermonkey版も0.2.0-beta.1以上へ更新してください。旧0.1.0版は連携停止に非対応です。旧版を残す場合は手動で無効にしてください。**
+
+両方が有効なページでは、拡張機能版を優先します。後から起動した場合もTampermonkey側のパネル・URL監視・通信を停止します。拡張機能側の検索をオフにしてもTampermonkey側へ自動で切り替わりません。拡張機能を無効・削除してTampermonkey版に戻す場合はGoogleマップを再読み込みしてください。両版の設定は独立しており、自動移行は行いません。
+
+拡張機能の権限は設定保存とGoogleマップ上のスクリプト実行、およびKP API接続先に限定しています。全サイトへのアクセス、閲覧履歴、GPS、Google CookieやGoogleアカウントの情報を要求しません。
+
+## Tampermonkey版を導入する
 
 1. PCのブラウザに[公式Tampermonkey](https://www.tampermonkey.net/)をインストールします。
 2. **[ユーザースクリプトをインストール](https://raw.githubusercontent.com/shoxtechlab/highway-kp-streetview/main/highway-kp-streetview.user.js)** を開きます。
@@ -48,7 +66,7 @@ Chromium系ブラウザでは、Tampermonkeyの案内に従ってユーザース
 
 ## 通信と保存
 
-API：`GET https://highway-kp-viewer.pages.dev/api/nearest?lat=...&lon=...`。路線指定時のみ`route=...`を追加します。APIキーの入力は不要です。
+API：`GET https://highway-kp-viewer.pages.dev/api/nearest?lat=...&lon=...`。路線指定時のみ`route=...`を追加します。APIキーの入力は不要です。拡張機能ではサービスワーカーが通信を担当し、送信元と入力値を検証して固定API URLを構築します。ページが任意のURLへ通信させる仕組みはありません。
 
 | パラメータ | 値 |
 | --- | --- |
@@ -63,20 +81,34 @@ API：`GET https://highway-kp-viewer.pages.dev/api/nearest?lat=...&lon=...`。�
 
 カメラの回転やズームで座標が変わらなければ再検索しません。表示中の地点を移動すると古いKPを消し、旧地点への応答も無視します。APIエラー時に以前のKPを残しません。
 
-送信先には表示地点の緯度経度と指定路線IDのほか、通信に伴うIPアドレス等が伝わります。全Google URL・認証キー・Google Cookie・GPS位置は送信しません。移動履歴は永続保存せず、Tampermonkeyへ保存するのは路線指定・一時停止・折りたたみ設定のみです。API側の可用性・利用上限・ログ方針はHighway KP Viewerの運用に従います。複数タブはそれぞれ問い合わせるため、不要なタブは一時停止してください。
+送信先には表示地点の緯度経度と指定路線IDのほか、通信に伴うIPアドレス等が伝わります。全Google URL・認証キー・Google Cookie・GPS位置は送信しません。移動履歴は永続保存せず、保存するのは路線指定・一時停止・折りたたみ設定のみです。Tampermonkey版はGMストレージ、拡張機能版は`chrome.storage.local`に保存します。拡張機能版の設定変更は拡張機能版の全タブに適用されます。
+
+拡張機能のバックグラウンドキャッシュはタブ間でも共有します。サービスワーカーの休止・ブラウザ終了でメモリ内キャッシュと待機時刻は消えます。通常の問い合わせ間隔は各タブで守り、APIからの429／503待機は動作中のサービスワーカーでも共有します。API側の可用性・利用上限・ログ方針はHighway KP Viewerの運用に従います。複数タブはそれぞれ問い合わせるため、不要なタブは閉じてください。
 
 ## 開発・確認
 
-実行時の追加ライブラリやビルドは不要です。テストはNode.js 22以上で実行します。
+実行時の追加ライブラリは不要です。ソース変更・生成・テストはNode.js 22以上で実行します。
 
 ```sh
+npm run build
 npm run check
 npm test
 ```
 
-URL解析、カメラ回転時の重複抑制、路線KP、本線外表示、応答の順序逆転、停止・非表示タブ、Retry-Afterをテストします。
+```text
+src/                座標解析・変換結果の処理・共通KPパネル
+userscript/         Tampermonkey向けメタデータ・通信／保存アダプター
+extension/          Manifest V3・通信・ポップアップ・生成済み配布ファイル
+scripts/            外部依存なしの生成／構文チェック
+test/               共通処理・通信検証・重複起動抑止のテスト
+highway-kp-streetview.user.js  生成済みスクリプト。既存配布URLを維持
+```
 
-2026-12-16の確認：本番APIでE28の44.4KP座標を逆変換し、44.4KPが返ることを確認。Googleストビュー上で1地点移動し、URL内のパノラマ座標が更新されることを確認しました。Tampermonkey拡張へ実際にインストールした状態での操作確認は、利用ブラウザで行ってください。
+共通コードは`src/`、環境ごとの処理はアダプターを修正し、`npm run build`で両方を生成してください。`extension/content.js`、`extension/service-worker.js`とルートの`.user.js`は直接編集しません。
+
+URL解析、カメラ回転時の重複抑制、路線KP、本線外表示、応答の順序逆転、停止・非表示タブ、Retry-After、拡張機能からの要求検証、両版の起動順序による重複抑止をテストします。
+
+2026-12-16：本番APIのE28・44.4KPの逆変換と、ストビュー移動時のURL更新を確認。2026-12-17：Chrome＋Tampermonkey版でE28・18.75KPの実表示を確認。拡張機能版は自動テスト済みの試作であり、Chrome／Edgeへ読み込んだ状態の実表示は利用ブラウザで確認してください。
 
 ## 参考
 

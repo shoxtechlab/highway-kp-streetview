@@ -34,19 +34,19 @@ test("rate-limit waits respect both server Retry-After and minimum waits", () =>
   assert.equal(retryDelay(422,"",0),0);
 });
 
-function harness() {
+function harness(extensionPresent = false) {
   let now=100000,tick,requests=[];
   const elements=new Map();
   const element=()=>({textContent:"",hidden:false,disabled:false,value:"",classList:{toggle(){},add(){}},setAttribute(){},addEventListener(type,cb){this[type]=cb;},append(){}});
   const root={set innerHTML(value){},getElementById(id){if(!elements.has(id))elements.set(id,element());return elements.get(id);}};
-  const host=element();host.attachShadow=()=>root;
-  const doc={hidden:false,documentElement:{append(){}},createElement:()=>host,addEventListener(type,cb){this[type]=cb;}};
+  const host=element();host.dataset={};host.remove=()=>{host.removed=true;};host.attachShadow=()=>root;
+  const doc={hidden:false,documentElement:{append(){},hasAttribute(){return extensionPresent;}},createElement:()=>host,addEventListener(type,cb){this[type]=cb;}};
   const location={href:"https://www.google.com/maps/@35,139,3a,75y,10h,90t"};
   const context={URL,console,document:doc,location,Date:{now:()=>now,parse:Date.parse},window:{addEventListener(){}},
-    GM_getValue:()=>({}),GM_setValue(){},GM_registerMenuCommand(){},setInterval(cb){tick=cb;},
+    GM_getValue:()=>({}),GM_setValue(){},GM_registerMenuCommand(){},setInterval(cb){tick=cb;return 1;},clearInterval(){tick=()=>{};},
     GM_xmlhttpRequest(options){const request={options,aborted:false,abort(){this.aborted=true;options.onabort();}};requests.push(request);return request;}};
   vm.runInNewContext(source,context);
-  return {elements,doc,location,requests,advance(ms){now+=ms;tick();},tick:()=>tick(),reply(i,data,status=200,headers=""){requests[i].options.onload({status,responseText:JSON.stringify(data),responseHeaders:headers});}};
+  return {elements,doc,location,requests,host,advance(ms){now+=ms;tick?.();},tick:()=>tick?.(),reply(i,data,status=200,headers=""){requests[i].options.onload({status,responseText:JSON.stringify(data),responseHeaders:headers});}};
 }
 const response={route:"e28",direction:"down",kp:44.4,localKp:44.4,distanceM:5};
 test("runtime waits, avoids idle/rotation calls and discards stale responses during movement", () => {
@@ -67,4 +67,11 @@ test("runtime stops in hidden tabs, paused state and normal maps; rate limits bl
   h.doc.hidden=false;h.doc.visibilitychange();h.advance(1000);assert.equal(h.requests.length,3);
   h.location.href="https://www.google.com/maps/@35.2,139.2,15z";h.tick();assert.equal(h.requests[2].aborted,true);
   h.reply(2,response);assert.equal(h.elements.get("kp").textContent,"--");
+});
+
+test("extension wins in either load order; userscript stops display, monitoring and in-flight API", () => {
+  const before=harness(true);before.advance(10000);assert.equal(before.requests.length,0);
+  const after=harness();after.advance(1000);assert.equal(after.requests.length,1);
+  after.doc["streetview-kp-extension-ready"]();assert.equal(after.requests[0].aborted,true);assert.equal(after.host.removed,true);
+  after.reply(0,response);after.advance(60000);assert.equal(after.requests.length,1);
 });

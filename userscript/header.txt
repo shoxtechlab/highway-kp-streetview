@@ -1,0 +1,23 @@
+// ==UserScript==
+// @name         Street View KP Viewer
+// @namespace    https://github.com/shoxtechlab/highway-kp-streetview
+// @version      0.2.0-beta.1
+// @description  GoogleストリートビューのURL座標から、収録路線・方向・路線KPを表示します。
+// @author       shoxtechlab
+// @match        https://www.google.com/maps
+// @match        https://www.google.com/maps/*
+// @match        https://www.google.co.jp/maps
+// @match        https://www.google.co.jp/maps/*
+// @noframes
+// @run-at       document-idle
+// @grant        GM_xmlhttpRequest
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_registerMenuCommand
+// @connect      highway-kp-viewer.pages.dev
+// @homepageURL  https://github.com/shoxtechlab/highway-kp-streetview
+// @supportURL   https://github.com/shoxtechlab/highway-kp-streetview/issues
+// @downloadURL  https://raw.githubusercontent.com/shoxtechlab/highway-kp-streetview/main/highway-kp-streetview.user.js
+// @updateURL    https://raw.githubusercontent.com/shoxtechlab/highway-kp-streetview/main/highway-kp-streetview.user.js
+// ==/UserScript==
+

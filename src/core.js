@@ -1,0 +1,54 @@
+const StreetViewKP = (() => {
+  "use strict";
+  const API = "https://highway-kp-viewer.pages.dev/api/nearest";
+  const WAIT_MS = 900, MIN_INTERVAL_MS = 3000, CACHE_MS = 180000, MAX_DISTANCE_M = 100;
+
+  function parseStreetViewUrl(raw) {
+    let url;
+    try { url = new URL(raw); } catch { return null; }
+    if (!/^www\.google\.(com|co\.jp)$/.test(url.hostname) || !url.pathname.startsWith("/maps/")) return null;
+    let decoded;
+    try { decoded = decodeURIComponent(url.pathname + url.search + url.hash); } catch { return null; }
+    const coordinate = "(-?\\d+(?:\\.\\d+)?)";
+    const actual = decoded.match(new RegExp("@" + coordinate + "," + coordinate + ",\\d+(?:\\.\\d+)?a(?:,|/|$)"));
+    const isPano = Boolean((actual && /,3a(?:,|\/|$)/.test(actual[0])) || /!1e1(?:!|$)/.test(decoded) || url.searchParams.get("map_action") === "pano");
+    if (!isPano) return null;
+    // @ is preferred over viewpoint: a launch URL may keep its original viewpoint after movement.
+    const at = actual || decoded.match(new RegExp("@" + coordinate + "," + coordinate + "(?:,|/|$)"));
+    const viewpoint = (url.searchParams.get("viewpoint") || "").match(new RegExp("^" + coordinate + "," + coordinate + "$"));
+    const match = at || viewpoint;
+    if (!match) return null;
+    const lat = Number(match[1]), lon = Number(match[2]);
+    return Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null;
+  }
+
+  function coordinateKey(point, route = "") {
+    return point ? `${point.lat.toFixed(7)},${point.lon.toFixed(7)}|${route}` : "";
+  }
+  function nearestUrl(point, route = "") {
+    const url = new URL(API);
+    url.searchParams.set("lat", String(point.lat)); url.searchParams.set("lon", String(point.lon));
+    if (route) url.searchParams.set("route", route);
+    // Camera heading is a viewing angle, not travel direction. Do not send heading/speed.
+    return url.href;
+  }
+  function resultView(data) {
+    const kp = typeof data?.localKp === "number" ? data.localKp : data?.kp;
+    if (!data || !Number.isFinite(kp) || kp < 0 || !Number.isFinite(data.distanceM) || data.distanceM < 0 || typeof data.route !== "string") {
+      throw new Error("API応答の形式を確認できません。");
+    }
+    if (data.distanceM > MAX_DISTANCE_M) return { outside: true, distance: Math.round(data.distanceM) };
+    const direction = data.directionLabel || ({up: "上り", down: "下り"}[data.direction]) || "方向不明";
+    return {
+      outside: false, route: data.routeName || data.route.toUpperCase(), section: data.section || "",
+      direction, kp: String(Number(kp.toFixed(3))), distance: Math.round(data.distanceM), ambiguous: Boolean(data.ambiguous)
+    };
+  }
+  function retryDelay(status, headers, now) {
+    if (![429, 503].includes(status)) return 0;
+    const value = /^retry-after:\s*(.+)$/im.exec(headers || "")?.[1]?.trim();
+    const seconds = value && /^\d+(?:\.\d+)?$/.test(value) ? Number(value) * 1000 : Date.parse(value || "") - now;
+    return Math.max(status === 429 ? 60000 : 30000, Number.isFinite(seconds) ? seconds : 0);
+  }
+  return {parseStreetViewUrl, coordinateKey, nearestUrl, resultView, retryDelay, WAIT_MS, MIN_INTERVAL_MS, CACHE_MS};
+})();

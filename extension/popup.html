@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Street View KP</title><link rel="stylesheet" href="popup.css"></head>
+<body><header>Street View KP <small>β</small></header><main>
+  <label class="switch"><input id="enabled" type="checkbox"> KP検索を有効にする</label>
+  <p id="status" role="status">確認中…</p><strong id="reading">-- KP</strong><p id="route"></p>
+  <form id="filter"><label for="routeInput">路線ID（空欄で自動判定）</label><div><input id="routeInput" placeholder="e28 / c3" maxlength="40" autocomplete="off"><button type="submit">適用</button></div></form>
+  <p class="note">設定はこのブラウザの拡張機能版の全タブに適用します。Tampermonkey版との併用時は拡張機能版を優先します。</p>
+</main><script src="popup.js"></script></body></html>
