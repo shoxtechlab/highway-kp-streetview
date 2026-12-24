@@ -37,7 +37,7 @@ test("rate-limit waits respect both server Retry-After and minimum waits", () =>
 function harness(extensionPresent = false) {
   let now=100000,tick,requests=[],saved;
   const elements=new Map(),menus=[];
-  const element=()=>({style:{},setPointerCapture(){},textContent:"",hidden:false,disabled:false,value:"",focus(){},classList:{toggle(){},add(){}},setAttribute(){},addEventListener(type,cb){this[type]=cb;},append(){}});
+  const element=()=>({style:{setProperty(){}},setPointerCapture(){},textContent:"",hidden:false,disabled:false,value:"",focus(){},classList:{toggle(){},add(){}},setAttribute(){},addEventListener(type,cb){this[type]=cb;},append(){}});
   const root={set innerHTML(value){},getElementById(id){if(!elements.has(id))elements.set(id,element());return elements.get(id);}};
   const host=element();host.dataset={};host.offsetWidth=260;host.offsetHeight=160;host.getBoundingClientRect=()=>({left:100,top:100,width:260,height:160});host.remove=()=>{host.removed=true;};host.attachShadow=()=>root;
   const doc={hidden:false,documentElement:{append(){},hasAttribute(){return extensionPresent;}},createElement:()=>host,addEventListener(type,cb){this[type]=cb;}};
@@ -89,6 +89,11 @@ test("overlay switches among three sizes and keeps the outside label visible in 
   h.advance(901);
   h.reply(0,response);
   assert.deepEqual(["title","direction","kp"].map(id=>el(id).textContent),["E28","下り","44.4"]);
+  el("details").onclick();
+  assert.equal(el("detail-title").hidden,false);
+  assert.equal(el("compact-reading").hidden,true);
+  assert.equal(el("detail-kp").textContent,"44.4");
+  el("details").onclick();
   h.location.href="https://www.google.com/maps/@35.2,139.2,3a,75y";
   h.tick();h.advance(5000);h.reply(1,{},422);
   assert.equal(el("title").textContent,"登録路線外");
@@ -115,11 +120,10 @@ test("overlay drag keeps the icon collapsed and saves detailed panel geometry", 
   el("resize").pointerdown(pointer(360,260));
   el("resize").pointermove(pointer(420,300));
   el("resize").pointerup(pointer(420,300));
-  assert.equal(el("panel").style.width,"320px");
-  assert.equal(el("panel").style.height,"200px");
-  assert.equal(h.saved.size.join(","),"320,200");
+  assert.ok(h.saved.scale > 1.2 && h.saved.scale < 1.3);
+  assert.equal(el("panel").style.zoom,String(h.saved.scale));
   el("details").onclick();
-  assert.equal(el("panel").style.width,"");
+  assert.equal(el("panel").style.zoom,"");
   el("details").onclick();
-  assert.equal(el("panel").style.width,"320px");
+  assert.equal(el("panel").style.zoom,String(h.saved.scale));
 });
