@@ -2,11 +2,11 @@
 
 Googleマップのストリートビューを見ながら、撮影地点付近の収録路線・方向・キロポストを確認するツールです。Chrome／Edge向け拡張機能版とTampermonkey版を同じリポジトリで配布します。
 
-Highway KP Viewerの既存APIを使います。本体とは独立したリポジトリで、線形データは含みません。試作版：**0.2.2-beta.1**。ストアへの公開は行っていません。
+Highway KP Viewerの既存APIを使います。本体とは独立したリポジトリで、線形データは含みません。試作版：**0.2.3-beta.1**。ストアへの公開は行っていません。
 
 ## 拡張機能版を導入する
 
-1. [リリースから拡張機能ZIP](https://github.com/shoxtechlab/highway-kp-streetview/releases/tag/v0.2.2-beta.1)をダウンロードして展開します。
+1. [リリースから拡張機能ZIP](https://github.com/shoxtechlab/highway-kp-streetview/releases/tag/v0.2.3-beta.1)をダウンロードして展開します。
 2. Chromeは`chrome://extensions/`、Edgeは`edge://extensions/`を開きます。
 3. 「デベロッパーモード」をオンにして「パッケージ化されていない拡張機能を読み込む」（Edgeでは「展開して読み込み」）を選びます。
 4. `manifest.json`が入っている展開フォルダを選びます。ソース一式を取得した場合は`extension/`フォルダです。
@@ -50,6 +50,7 @@ Chromium系ブラウザでは、Tampermonkeyの案内に従ってユーザース
 | 一時停止／再開 | 拡張機能のツールバーまたはTampermonkeyのメニューから切り替え |
 | 路線ID＋適用 | Chrome拡張のツールバーから設定できます。空欄で自動判定。Tampermonkey版は自動判定です |
 | 路線図で見る | 採用した地点のHighway KP Viewerを別タブで開く |
+| 位置とサイズ | ヘッダーや丸アイコンをドラッグして移動。詳細表示は右下でサイズ変更できます。位置とサイズは保存されます |
 | 表示サイズ | 丸いKPアイコン・横長の小表示・詳細表示。表示状態を保存し、どのサイズでも検索を続けます |
 
 通常の地図に戻るとパネルを隠して問い合わせを止めます。Tampermonkeyのメニューからも一時停止／再開できます。

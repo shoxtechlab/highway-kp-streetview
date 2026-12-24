@@ -35,18 +35,18 @@ test("rate-limit waits respect both server Retry-After and minimum waits", () =>
 });
 
 function harness(extensionPresent = false) {
-  let now=100000,tick,requests=[];
+  let now=100000,tick,requests=[],saved;
   const elements=new Map(),menus=[];
-  const element=()=>({textContent:"",hidden:false,disabled:false,value:"",focus(){},classList:{toggle(){},add(){}},setAttribute(){},addEventListener(type,cb){this[type]=cb;},append(){}});
+  const element=()=>({style:{},setPointerCapture(){},textContent:"",hidden:false,disabled:false,value:"",focus(){},classList:{toggle(){},add(){}},setAttribute(){},addEventListener(type,cb){this[type]=cb;},append(){}});
   const root={set innerHTML(value){},getElementById(id){if(!elements.has(id))elements.set(id,element());return elements.get(id);}};
-  const host=element();host.dataset={};host.remove=()=>{host.removed=true;};host.attachShadow=()=>root;
+  const host=element();host.dataset={};host.offsetWidth=260;host.offsetHeight=160;host.getBoundingClientRect=()=>({left:100,top:100,width:260,height:160});host.remove=()=>{host.removed=true;};host.attachShadow=()=>root;
   const doc={hidden:false,documentElement:{append(){},hasAttribute(){return extensionPresent;}},createElement:()=>host,addEventListener(type,cb){this[type]=cb;}};
   const location={href:"https://www.google.com/maps/@35,139,3a,75y,10h,90t"};
-  const context={URL,console,document:doc,location,Date:{now:()=>now,parse:Date.parse},window:{addEventListener(){}},
-    GM_getValue:()=>({}),GM_setValue(){},GM_registerMenuCommand(_name,cb){menus.push(cb);},setInterval(cb){tick=cb;return 1;},clearInterval(){tick=()=>{};},
+  const context={URL,console,document:doc,location,Date:{now:()=>now,parse:Date.parse},window:{innerWidth:800,innerHeight:600,addEventListener(){},removeEventListener(){}},
+    GM_getValue:()=>({}),GM_setValue(_key,value){saved=value;},GM_registerMenuCommand(_name,cb){menus.push(cb);},setInterval(cb){tick=cb;return 1;},clearInterval(){tick=()=>{};},
     GM_xmlhttpRequest(options){const request={options,aborted:false,abort(){this.aborted=true;options.onabort();}};requests.push(request);return request;}};
   vm.runInNewContext(source,context);
-  return {elements,menus,doc,location,requests,host,advance(ms){now+=ms;tick?.();},tick:()=>tick?.(),reply(i,data,status=200,headers=""){requests[i].options.onload({status,responseText:JSON.stringify(data),responseHeaders:headers});}};
+  return {elements,menus,get saved(){return saved;},doc,location,requests,host,advance(ms){now+=ms;tick?.();},tick:()=>tick?.(),reply(i,data,status=200,headers=""){requests[i].options.onload({status,responseText:JSON.stringify(data),responseHeaders:headers});}};
 }
 const response={route:"e28",direction:"down",kp:44.4,localKp:44.4,distanceM:5};
 test("runtime waits, avoids idle/rotation calls and discards stale responses during movement", () => {
@@ -94,4 +94,32 @@ test("overlay switches among three sizes and keeps the outside label visible in 
   assert.equal(el("title").textContent,"登録路線外");
   assert.equal(el("kp").hidden,true);
   assert.equal(el("viewer").hidden,true);
+});
+
+test("overlay drag keeps the icon collapsed and saves detailed panel geometry", () => {
+  const h=harness(), el=id=>h.elements.get(id);
+  const pointer=(x,y)=>({clientX:x,clientY:y,isPrimary:true,button:0,pointerId:1,target:{closest:()=>null},stopPropagation(){}});
+  el("collapse").onclick();
+  el("expand").pointerdown(pointer(100,100));
+  el("expand").pointermove(pointer(140,150));
+  el("expand").pointerup(pointer(140,150));
+  el("expand").onclick({detail:1});
+  assert.equal(el("panel").hidden,true);
+  assert.equal(h.host.style.left,"140px");
+  assert.equal(h.host.style.top,"150px");
+  el("expand").pointerdown(pointer(140,150));
+  el("expand").pointerup(pointer(140,150));
+  el("expand").onclick({detail:1});
+  assert.equal(el("panel").hidden,false);
+  el("details").onclick();
+  el("resize").pointerdown(pointer(360,260));
+  el("resize").pointermove(pointer(420,300));
+  el("resize").pointerup(pointer(420,300));
+  assert.equal(el("panel").style.width,"320px");
+  assert.equal(el("panel").style.height,"200px");
+  assert.equal(h.saved.size.join(","),"320,200");
+  el("details").onclick();
+  assert.equal(el("panel").style.width,"");
+  el("details").onclick();
+  assert.equal(el("panel").style.width,"320px");
 });

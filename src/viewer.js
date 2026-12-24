@@ -1,7 +1,9 @@
 function startStreetViewKP(platform, saved = {}) {
   const {parseStreetViewUrl, coordinateKey, nearestUrl, resultView, retryDelay, WAIT_MS, MIN_INTERVAL_MS, CACHE_MS} = StreetViewKP;
   const validMode = value => ["icon", "compact", "detail"].includes(value);
+  const pair = value => Array.isArray(value) && value.length === 2 && value.every(Number.isFinite) ? value : null;
   const settings = {
+    position: pair(saved?.position), size: pair(saved?.size),
     enabled: saved?.enabled !== false, mode: validMode(saved?.mode) ? saved.mode : saved?.collapsed ? "icon" : "compact",
     route: platform.kind === "extension" && typeof saved?.route === "string" && /^[a-z][a-z\d-]{0,39}$/.test(saved.route) ? saved.route : ""
   };
@@ -18,6 +20,9 @@ function startStreetViewKP(platform, saved = {}) {
       header{background:#087f3e;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:8px 12px;gap:12px}
       header strong{font-size:14px;overflow-wrap:anywhere}.header-actions{display:flex;gap:4px;flex-shrink:0}.panel.compact{width:max-content}.panel.compact header{gap:8px}.panel.compact header strong{white-space:nowrap}.summary-part + .summary-part:not([hidden])::before{content:" ";white-space:pre}button{font:inherit}button{cursor:pointer;border:1px solid #a7c3b1;background:#fff;color:#126138;border-radius:6px;min-height:32px;padding:4px 9px;font-size:13px}
       header button{background:transparent;color:white;border-color:#ffffff80;font-size:15px;min-width:32px}
+      header,.launcher,.resize{touch-action:none;user-select:none}header,.launcher{cursor:grab}
+      .panel.detail{display:flex;flex-direction:column;position:relative;max-height:100dvh}.panel.detail header{flex-shrink:0}.panel.detail main{overflow:auto;padding-bottom:28px}
+      .resize{position:absolute;right:2px;bottom:2px;width:24px;min-height:24px;padding:0;border:0;background:white;cursor:nwse-resize;line-height:1}
       main{padding:12px}.route{font-size:14px;font-weight:700;overflow-wrap:anywhere}.direction{font-weight:700;font-size:14px;white-space:nowrap}
       .status,.note,.coord{font-size:12px;line-height:1.5;margin:6px 0;overflow-wrap:anywhere}.note,.coord{color:#59675e}.error{color:#a52424}
       .controls{display:flex;gap:6px;margin-top:8px}.launcher{display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid #a7c3b1;border-radius:50%;background:#087f3e;color:#fff;font-weight:800;box-shadow:0 3px 12px #0003}
@@ -26,7 +31,7 @@ function startStreetViewKP(platform, saved = {}) {
     </style>
     <button class="launcher" id="expand" type="button" aria-label="KPパネルを展開" aria-expanded="false" aria-controls="panel" hidden>KP</button>
     <section class="panel" id="panel" aria-label="Street View KP Viewer">
-      <header><strong><span class="summary-part" id="title">Street View KP</span><span class="summary-part" id="direction" hidden></span><span class="summary-part" id="kp" hidden>--</span><span class="summary-part" id="unit" hidden>KP</span></strong><div class="header-actions"><button id="collapse" type="button" aria-label="KPパネルを最小化">−</button><button id="details" type="button" aria-label="詳細を表示" aria-expanded="false" aria-controls="body">＋</button></div></header>
+      <header id="drag"><strong><span class="summary-part" id="title">Street View KP</span><span class="summary-part" id="direction" hidden></span><span class="summary-part" id="kp" hidden>--</span><span class="summary-part" id="unit" hidden>KP</span></strong><div class="header-actions"><button id="collapse" type="button" aria-label="KPパネルを最小化">−</button><button id="details" type="button" aria-label="詳細を表示" aria-expanded="false" aria-controls="body">＋</button></div></header>
       <main id="body">
         <div class="route" id="route">路線を判定します</div>
         <p class="status" id="status" role="status">地点の取得待ち</p>
@@ -34,11 +39,85 @@ function startStreetViewKP(platform, saved = {}) {
         <div class="controls"><a class="viewer-link" id="viewer" hidden target="_blank" rel="noopener noreferrer">路線図で見る</a></div>
         <p class="note">撮影地点の座標をKP Viewerに送って、路線とKPを推定します。</p>
       </main>
+      <button class="resize" id="resize" type="button" aria-label="詳細表示のサイズ変更（矢印キーでも操作可能）" title="ドラッグでサイズ変更" hidden>◢</button>
     </section>`;
   const $ = id => root.getElementById(id);
   let current = null, currentKey = "", generation = 0, pending = false, readyAt = 0, lastStart = -Infinity, backoffUntil = 0, active = null;
   const cache = new Map();
   const persist = () => platform.save({...settings});
+  const clamp = (value, min, max) => Math.max(min, Math.min(value, Math.max(min, max)));
+  function place() {
+    if (!settings.position || host.hidden) return;
+    const [x,y] = settings.position;
+    host.style.right = "auto";
+    host.style.left = clamp(x, 0, window.innerWidth - host.offsetWidth) + "px";
+    host.style.top = clamp(y, 0, window.innerHeight - host.offsetHeight) + "px";
+  }
+  function layout() {
+    const size = settings.mode === "detail" ? settings.size : null;
+    $("panel").style.width = size ? clamp(size[0], Math.min(220, window.innerWidth), window.innerWidth) + "px" : "";
+    $("panel").style.height = size ? clamp(size[1], Math.min(140, window.innerHeight), window.innerHeight) + "px" : "";
+    place();
+  }
+  let iconDragged = false;
+  function bindDrag(element, resizing = false) {
+    let start;
+    element.addEventListener("pointerdown", event => {
+      if (!event.isPrimary || event.button !== 0 || event.target.closest(".header-actions")) return;
+      start = {id:event.pointerId, x:event.clientX, y:event.clientY, box:host.getBoundingClientRect(), moved:false};
+      if (element === $("expand")) iconDragged = false;
+      element.setPointerCapture(event.pointerId);
+      event.stopPropagation();
+    });
+    element.addEventListener("pointermove", event => {
+      if (!start || event.pointerId !== start.id) return;
+      const dx = event.clientX - start.x, dy = event.clientY - start.y;
+      if (!start.moved && Math.hypot(dx, dy) < 5) return;
+      start.moved = true;
+      event.stopPropagation();
+      const {left,top,width,height} = start.box;
+      if (resizing) {
+        settings.position = [left,top];
+        settings.size = [
+          clamp(width + dx, Math.min(220, window.innerWidth), window.innerWidth - left),
+          clamp(height + dy, Math.min(140, window.innerHeight), window.innerHeight - top)
+        ];
+      } else {
+        settings.position = [
+          clamp(left + dx, 0, window.innerWidth - width),
+          clamp(top + dy, 0, window.innerHeight - height)
+        ];
+      }
+      layout();
+    });
+    const finish = event => {
+      if (!start || event.pointerId !== start.id) return;
+      const moved = start.moved;
+      start = null;
+      if (!moved) return;
+      if (element === $("expand")) iconDragged = true;
+      persist();
+      event.stopPropagation();
+    };
+    for (const name of ["pointerup","pointercancel","lostpointercapture"]) element.addEventListener(name, finish);
+  }
+  bindDrag($("drag"));
+  bindDrag($("expand"));
+  bindDrag($("resize"), true);
+  $("resize").addEventListener("keydown", event => {
+    const delta = {ArrowLeft:[-12,0],ArrowRight:[12,0],ArrowUp:[0,-12],ArrowDown:[0,12]}[event.key];
+    if (!delta) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const {left,top,width,height} = host.getBoundingClientRect();
+    settings.position = [left, top];
+    settings.size = [width + delta[0], height + delta[1]];
+    layout();
+    persist();
+  });
+  const observer = typeof ResizeObserver === "function" ? new ResizeObserver(place) : null;
+  observer?.observe(host);
+  window.addEventListener("resize", layout);
   function status(text, error = false) { $("status").textContent = text; $("status").classList.toggle("error", error); }
   function clearReading(message) {
     $("kp").textContent = "--"; $("kp").hidden = $("unit").hidden = true; $("direction").textContent = ""; $("direction").hidden = true; $("route").textContent = settings.route ? settings.route.toUpperCase() : "自動判定";
@@ -50,7 +129,10 @@ function startStreetViewKP(platform, saved = {}) {
     $("expand").hidden = settings.mode !== "icon";
     $("panel").classList.toggle("compact", settings.mode === "compact");
     const detailed = settings.mode === "detail";
+    $("panel").classList.toggle("detail", detailed);
+    $("resize").hidden = !detailed;
     $("body").hidden = !detailed;
+    layout();
     $("details").textContent = detailed ? "▴" : "＋";
     $("details").setAttribute("aria-expanded", String(detailed));
     $("details").setAttribute("aria-label", detailed ? "小表示に戻す" : "詳細を表示");
@@ -122,7 +204,10 @@ function startStreetViewKP(platform, saved = {}) {
     $(focusId).focus({preventScroll: true});
   }
   $("collapse").onclick = () => setMode("icon", "expand");
-  $("expand").onclick = () => setMode("compact", "details");
+  $("expand").onclick = event => {
+    if (iconDragged && event?.detail) { iconDragged = false; return; }
+    setMode("compact", "details");
+  };
   $("details").onclick = () => setMode(settings.mode === "detail" ? "compact" : "detail", "details");
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) { generation++; cancel(); if (current && settings.enabled) pending = true; }
@@ -144,9 +229,11 @@ function startStreetViewKP(platform, saved = {}) {
       const changed = route !== settings.route || enabled !== settings.enabled;
       settings.route = route; settings.enabled = enabled;
       if (validMode(patch.mode)) settings.mode = patch.mode;
+      if ("position" in patch) settings.position = pair(patch.position);
+      if ("size" in patch) settings.size = pair(patch.size);
       applySettings();
       if(changed) { currentKey = ""; invalidate(enabled ? "設定を更新しました…" : "一時停止中"); tick(); }
     },
-    stop() { if(stopped)return; stopped=true; generation++; pending=false; cancel(); clearInterval(timer); host.remove(); }
+    stop() { if(stopped)return; stopped=true; generation++; pending=false; cancel(); clearInterval(timer); observer?.disconnect(); window.removeEventListener("resize", layout); host.remove(); }
   };
 }
