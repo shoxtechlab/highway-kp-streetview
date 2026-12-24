@@ -36,17 +36,17 @@ test("rate-limit waits respect both server Retry-After and minimum waits", () =>
 
 function harness(extensionPresent = false) {
   let now=100000,tick,requests=[];
-  const elements=new Map();
-  const element=()=>({textContent:"",hidden:false,disabled:false,value:"",classList:{toggle(){},add(){}},setAttribute(){},addEventListener(type,cb){this[type]=cb;},append(){}});
+  const elements=new Map(),menus=[];
+  const element=()=>({textContent:"",hidden:false,disabled:false,value:"",focus(){},classList:{toggle(){},add(){}},setAttribute(){},addEventListener(type,cb){this[type]=cb;},append(){}});
   const root={set innerHTML(value){},getElementById(id){if(!elements.has(id))elements.set(id,element());return elements.get(id);}};
   const host=element();host.dataset={};host.remove=()=>{host.removed=true;};host.attachShadow=()=>root;
   const doc={hidden:false,documentElement:{append(){},hasAttribute(){return extensionPresent;}},createElement:()=>host,addEventListener(type,cb){this[type]=cb;}};
   const location={href:"https://www.google.com/maps/@35,139,3a,75y,10h,90t"};
   const context={URL,console,document:doc,location,Date:{now:()=>now,parse:Date.parse},window:{addEventListener(){}},
-    GM_getValue:()=>({}),GM_setValue(){},GM_registerMenuCommand(){},setInterval(cb){tick=cb;return 1;},clearInterval(){tick=()=>{};},
+    GM_getValue:()=>({}),GM_setValue(){},GM_registerMenuCommand(_name,cb){menus.push(cb);},setInterval(cb){tick=cb;return 1;},clearInterval(){tick=()=>{};},
     GM_xmlhttpRequest(options){const request={options,aborted:false,abort(){this.aborted=true;options.onabort();}};requests.push(request);return request;}};
   vm.runInNewContext(source,context);
-  return {elements,doc,location,requests,host,advance(ms){now+=ms;tick?.();},tick:()=>tick?.(),reply(i,data,status=200,headers=""){requests[i].options.onload({status,responseText:JSON.stringify(data),responseHeaders:headers});}};
+  return {elements,menus,doc,location,requests,host,advance(ms){now+=ms;tick?.();},tick:()=>tick?.(),reply(i,data,status=200,headers=""){requests[i].options.onload({status,responseText:JSON.stringify(data),responseHeaders:headers});}};
 }
 const response={route:"e28",direction:"down",kp:44.4,localKp:44.4,distanceM:5};
 test("runtime waits, avoids idle/rotation calls and discards stale responses during movement", () => {
@@ -56,14 +56,13 @@ test("runtime waits, avoids idle/rotation calls and discards stale responses dur
   h.advance(3000);assert.equal(h.requests.length,2);h.reply(1,response);assert.equal(h.elements.get("kp").textContent,"44.4");
   h.location.href="https://www.google.com/maps/@35.1,139.1,3a,75y,250h,80t";
   h.advance(60000);assert.equal(h.requests.length,2);
-  h.elements.get("refresh").onclick();h.advance(1000);assert.equal(h.requests.length,3);
 });
-test("runtime stops in hidden tabs, paused state and normal maps; rate limits block manual retries", () => {
+test("runtime stops in hidden tabs, paused state and normal maps; rate limits delay retries", () => {
   const h=harness();h.advance(901);h.reply(0,{},429,"Retry-After: 120");
-  h.elements.get("refresh").onclick();h.advance(5000);assert.equal(h.requests.length,1);
+  h.advance(5000);assert.equal(h.requests.length,1);
   h.advance(120000);assert.equal(h.requests.length,2);h.reply(1,response);
-  h.elements.get("toggle").onclick();h.location.href="https://www.google.com/maps/@35.2,139.2,3a,75y";h.advance(5000);assert.equal(h.requests.length,2);
-  h.elements.get("toggle").onclick();h.doc.hidden=true;h.doc.visibilitychange();h.advance(5000);assert.equal(h.requests.length,2);
+  h.menus[0]();h.location.href="https://www.google.com/maps/@35.2,139.2,3a,75y";h.advance(5000);assert.equal(h.requests.length,2);
+  h.menus[0]();h.doc.hidden=true;h.doc.visibilitychange();h.advance(5000);assert.equal(h.requests.length,2);
   h.doc.hidden=false;h.doc.visibilitychange();h.advance(1000);assert.equal(h.requests.length,3);
   h.location.href="https://www.google.com/maps/@35.2,139.2,15z";h.tick();assert.equal(h.requests[2].aborted,true);
   h.reply(2,response);assert.equal(h.elements.get("kp").textContent,"--");
@@ -74,4 +73,25 @@ test("extension wins in either load order; userscript stops display, monitoring 
   const after=harness();after.advance(1000);assert.equal(after.requests.length,1);
   after.doc["streetview-kp-extension-ready"]();assert.equal(after.requests[0].aborted,true);assert.equal(after.host.removed,true);
   after.reply(0,response);after.advance(60000);assert.equal(after.requests.length,1);
+});
+
+test("overlay switches among three sizes and keeps the outside label visible in compact mode", () => {
+  const h=harness(), el=id=>h.elements.get(id);
+  assert.equal(el("body").hidden,true);
+  el("collapse").onclick();
+  assert.equal(el("panel").hidden,true);
+  assert.equal(el("expand").hidden,false);
+  el("expand").onclick();
+  el("details").onclick();
+  assert.equal(el("body").hidden,false);
+  el("details").onclick();
+  assert.equal(el("body").hidden,true);
+  h.advance(901);
+  h.reply(0,response);
+  assert.deepEqual(["title","direction","kp"].map(id=>el(id).textContent),["E28","下り","44.4"]);
+  h.location.href="https://www.google.com/maps/@35.2,139.2,3a,75y";
+  h.tick();h.advance(5000);h.reply(1,{},422);
+  assert.equal(el("title").textContent,"登録路線外");
+  assert.equal(el("kp").hidden,true);
+  assert.equal(el("viewer").hidden,true);
 });

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Street View KP Viewer",
-  "version": "0.2.1",
-  "version_name": "0.2.1-beta.1",
+  "version": "0.2.2",
+  "version_name": "0.2.2-beta.1",
   "description": "Googleストリートビューの地点付近の路線・方向・KPを表示します。",
   "permissions": ["storage"],
   "host_permissions": ["https://highway-kp-viewer.pages.dev/*"],

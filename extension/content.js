@@ -57,8 +57,9 @@ const StreetViewKP = (() => {
 })();
 function startStreetViewKP(platform, saved = {}) {
   const {parseStreetViewUrl, coordinateKey, nearestUrl, resultView, retryDelay, WAIT_MS, MIN_INTERVAL_MS, CACHE_MS} = StreetViewKP;
+  const validMode = value => ["icon", "compact", "detail"].includes(value);
   const settings = {
-    enabled: saved?.enabled !== false, collapsed: Boolean(saved?.collapsed),
+    enabled: saved?.enabled !== false, mode: validMode(saved?.mode) ? saved.mode : saved?.collapsed ? "icon" : "compact",
     route: platform.kind === "extension" && typeof saved?.route === "string" && /^[a-z][a-z\d-]{0,39}$/.test(saved.route) ? saved.route : ""
   };
   let stopped = false;
@@ -72,24 +73,23 @@ function startStreetViewKP(platform, saved = {}) {
       :host([hidden]){display:none!important} *{box-sizing:border-box} [hidden]{display:none!important}
       .panel{width:310px;max-width:calc(100vw - 24px);border:1px solid #a7c3b1;border-radius:12px;background:#fff;box-shadow:0 3px 15px #0003;overflow:hidden}
       header{background:#087f3e;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:8px 12px;gap:12px}
-      header strong{font-size:14px}button{font:inherit}button{cursor:pointer;border:1px solid #a7c3b1;background:#fff;color:#126138;border-radius:6px;min-height:32px;padding:4px 9px;font-size:13px}
+      header strong{font-size:14px;overflow-wrap:anywhere}.header-actions{display:flex;gap:4px;flex-shrink:0}.panel.compact{width:max-content}.panel.compact header{gap:8px}.panel.compact header strong{white-space:nowrap}.summary-part + .summary-part:not([hidden])::before{content:" ";white-space:pre}button{font:inherit}button{cursor:pointer;border:1px solid #a7c3b1;background:#fff;color:#126138;border-radius:6px;min-height:32px;padding:4px 9px;font-size:13px}
       header button{background:transparent;color:white;border-color:#ffffff80;font-size:15px;min-width:32px}
-      main{padding:12px}.route{font-size:14px;font-weight:700;overflow-wrap:anywhere}.reading{display:flex;align-items:baseline;gap:8px;margin:5px 0}.kp{font-size:32px;font-weight:800;line-height:1.3}.unit{font-size:14px}.direction{font-weight:700;font-size:14px;white-space:nowrap}
+      main{padding:12px}.route{font-size:14px;font-weight:700;overflow-wrap:anywhere}.direction{font-weight:700;font-size:14px;white-space:nowrap}
       .status,.note,.coord{font-size:12px;line-height:1.5;margin:6px 0;overflow-wrap:anywhere}.note,.coord{color:#59675e}.error{color:#a52424}
       .controls{display:flex;gap:6px;margin-top:8px}.launcher{display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid #a7c3b1;border-radius:50%;background:#087f3e;color:#fff;font-weight:800;box-shadow:0 3px 12px #0003}
-      a{color:#126138}.coords{font-variant-numeric:tabular-nums}
-      @media(max-width:600px){:host{top:80px;right:8px}.panel{width:280px}.kp{font-size:28px}}
+      .viewer-link{display:inline-block;padding:6px 10px;border:1px solid #a7c3b1;border-radius:6px;color:#126138;font-size:13px;font-weight:700;text-decoration:none}.coords{font-variant-numeric:tabular-nums}
+      @media(max-width:600px){:host{top:80px;right:8px}.panel{width:280px}}
     </style>
     <button class="launcher" id="expand" type="button" aria-label="KPパネルを展開" aria-expanded="false" aria-controls="panel" hidden>KP</button>
     <section class="panel" id="panel" aria-label="Street View KP Viewer">
-      <header><strong id="title">Street View KP</strong><span class="direction" id="direction" hidden></span><button id="collapse" type="button" aria-label="KPパネルを最小化" aria-expanded="true" aria-controls="panel">−</button></header>
+      <header><strong><span class="summary-part" id="title">Street View KP</span><span class="summary-part" id="direction" hidden></span><span class="summary-part" id="kp" hidden>--</span><span class="summary-part" id="unit" hidden>KP</span></strong><div class="header-actions"><button id="collapse" type="button" aria-label="KPパネルを最小化">−</button><button id="details" type="button" aria-label="詳細を表示" aria-expanded="false" aria-controls="body">＋</button></div></header>
       <main id="body">
         <div class="route" id="route">路線を判定します</div>
-        <div class="reading"><span class="kp" id="kp">--</span><span class="unit">KP</span></div>
         <p class="status" id="status" role="status">地点の取得待ち</p>
         <p class="coord coords" id="coord"></p>
-        <div class="controls"><button id="toggle" type="button">一時停止</button><button id="refresh" type="button">更新</button><a id="viewer" hidden target="_blank" rel="noopener noreferrer">路線図</a></div>
-        <p class="note">URL座標に基づく参考値です。表示地点の座標をKP Viewer APIへ送信します。</p>
+        <div class="controls"><a class="viewer-link" id="viewer" hidden target="_blank" rel="noopener noreferrer">路線図で見る</a></div>
+        <p class="note">撮影地点の座標をKP Viewerに送って、路線とKPを推定します。</p>
       </main>
     </section>`;
   const $ = id => root.getElementById(id);
@@ -98,22 +98,27 @@ function startStreetViewKP(platform, saved = {}) {
   const persist = () => platform.save({...settings});
   function status(text, error = false) { $("status").textContent = text; $("status").classList.toggle("error", error); }
   function clearReading(message) {
-    $("kp").textContent = "--"; $("direction").textContent = ""; $("direction").hidden = true; $("route").textContent = settings.route ? settings.route.toUpperCase() : "自動判定";
-    $("viewer").hidden = true; $("title").textContent = "Street View KP"; status(message);
+    $("kp").textContent = "--"; $("kp").hidden = $("unit").hidden = true; $("direction").textContent = ""; $("direction").hidden = true; $("route").textContent = settings.route ? settings.route.toUpperCase() : "自動判定";
+    $("viewer").hidden = true; $("title").textContent = message === "登録路線外" ? message : "Street View KP"; status(message);
   }
   function cancel() { const old = active; active = null; old?.request?.abort(); }
   function applySettings() {
-    $("panel").hidden = settings.collapsed;
-    $("expand").hidden = !settings.collapsed;
-    $("toggle").textContent = settings.enabled ? "一時停止" : "再開";
-    $("refresh").disabled = !settings.enabled;
+    $("panel").hidden = settings.mode === "icon";
+    $("expand").hidden = settings.mode !== "icon";
+    $("panel").classList.toggle("compact", settings.mode === "compact");
+    const detailed = settings.mode === "detail";
+    $("body").hidden = !detailed;
+    $("details").textContent = detailed ? "▴" : "＋";
+    $("details").setAttribute("aria-expanded", String(detailed));
+    $("details").setAttribute("aria-label", detailed ? "小表示に戻す" : "詳細を表示");
   }
   function render(data) {
     const view = resultView(data);
-    if (view.outside) { clearReading(`収録本線外（最寄り線形まで約${view.distance}m）`); return; }
+    if (view.outside) { clearReading("登録路線外"); return; }
     $("route").textContent = view.route + (view.section ? ` / ${view.section}` : "");
     $("direction").textContent = view.direction; $("direction").hidden = false; $("kp").textContent = view.kp;
-    $("title").textContent = `${data.route.toUpperCase()} ${view.kp} KP`;
+    $("title").textContent = data.route.toUpperCase();
+    $("kp").hidden = $("unit").hidden = false;
     status(`線形まで約${view.distance}m${view.ambiguous ? " / 路線・方向の判定が曖昧です" : " / 座標からの推定"}`);
     const link = new URL("https://highway-kp-viewer.pages.dev/viewer");
     link.searchParams.set("route", data.route); link.searchParams.set("direction", data.direction || "down");
@@ -153,45 +158,49 @@ function startStreetViewKP(platform, saved = {}) {
         if (response.status !== 200) {
           const wait = retryDelay(response.status, response.responseHeaders, Date.now());
           if (wait) { backoffUntil = Date.now() + wait; pending = true; }
-          clearReading(response.status === 422 ? "この付近に収録路線がありません" : response.status === 404 ? "路線IDを確認してください" : response.status === 429 ? "API利用上限：時間をおいて再試行します" : response.status === 503 ? "API停止中：時間をおいて再試行します" : `APIエラー（${response.status}）`);
+          clearReading(response.status === 422 ? "登録路線外" : response.status === 404 ? "路線IDを確認してください" : response.status === 429 ? "API利用上限：時間をおいて再試行します" : response.status === 503 ? "API停止中：時間をおいて再試行します" : `APIエラー（${response.status}）`);
           return;
         }
         try {
           const data = JSON.parse(response.responseText); render(data);
           cache.delete(token.key); cache.set(token.key, {time: Date.now(), data});
           if (cache.size > 128) cache.delete(cache.keys().next().value);
-        } catch { clearReading("応答を読み取れませんでした。更新で再試行してください。"); }
+        } catch { clearReading("応答を読み取れませんでした。"); }
       },
       onerror: () => failure("通信できません。APIへの接続許可を確認してください。"),
-      ontimeout: () => failure("通信がタイムアウトしました。更新で再試行してください。"),
+      ontimeout: () => failure("通信がタイムアウトしました。"),
       onabort: () => { if (active === token) active = null; }
     });
   }
-  function setCollapsed(collapsed) {
-    settings.collapsed = collapsed;
+  function setMode(mode, focusId) {
+    settings.mode = mode;
     persist();
     applySettings();
-    $(collapsed ? "expand" : "collapse").focus({preventScroll: true});
+    $(focusId).focus({preventScroll: true});
   }
-  $("collapse").onclick = () => setCollapsed(true);
-  $("expand").onclick = () => setCollapsed(false);
-  $("toggle").onclick = () => { settings.enabled = !settings.enabled; persist(); invalidate(settings.enabled ? "再開します…" : "一時停止中"); applySettings(); tick(); };
-  $("refresh").onclick = () => { if (!settings.enabled) return; cache.delete(currentKey); invalidate("更新待ち…"); tick(); };
+  $("collapse").onclick = () => setMode("icon", "expand");
+  $("expand").onclick = () => setMode("compact", "details");
+  $("details").onclick = () => setMode(settings.mode === "detail" ? "compact" : "detail", "details");
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) { generation++; cancel(); if (current && settings.enabled) pending = true; }
     else tick();
   });
   window.addEventListener("pagehide", cancel);
-  platform.menu?.("KP表示の一時停止 / 再開", () => $("toggle").click());
+  platform.menu?.("KP表示の一時停止 / 再開", () => {
+    settings.enabled = !settings.enabled;
+    persist();
+    invalidate(settings.enabled ? "再開します…" : "一時停止中");
+    tick();
+  });
   applySettings(); tick(); const timer = setInterval(tick, 500);
   return {
-    getState: () => ({enabled:settings.enabled, routeFilter:settings.route, collapsed:settings.collapsed, available:Boolean(current), route:$("route").textContent, direction:$("direction").textContent, kp:$("kp").textContent, status:$("status").textContent}),
+    getState: () => ({enabled:settings.enabled, routeFilter:settings.route, collapsed:settings.mode === "icon", mode:settings.mode, available:Boolean(current), route:$("route").textContent, direction:$("direction").textContent, kp:$("kp").textContent, status:$("status").textContent}),
     setSettings(patch) {
       const route = typeof patch.route === "string" && (!patch.route || /^[a-z][a-z\d-]{0,39}$/.test(patch.route)) ? patch.route : settings.route;
       const enabled = typeof patch.enabled === "boolean" ? patch.enabled : settings.enabled;
       const changed = route !== settings.route || enabled !== settings.enabled;
       settings.route = route; settings.enabled = enabled;
-      if(typeof patch.collapsed === "boolean") settings.collapsed = patch.collapsed;
+      if (validMode(patch.mode)) settings.mode = patch.mode;
       applySettings();
       if(changed) { currentKey = ""; invalidate(enabled ? "設定を更新しました…" : "一時停止中"); tick(); }
     },
