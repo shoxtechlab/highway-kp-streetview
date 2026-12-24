@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Street View KP Viewer
 // @namespace    https://github.com/shoxtechlab/highway-kp-streetview
-// @version      0.2.0-beta.1
+// @version      0.2.1-beta.1
 // @description  GoogleストリートビューのURL座標から、収録路線・方向・路線KPを表示します。
 // @author       shoxtechlab
 // @match        https://www.google.com/maps
@@ -82,7 +82,7 @@ function startStreetViewKP(platform, saved = {}) {
   const {parseStreetViewUrl, coordinateKey, nearestUrl, resultView, retryDelay, WAIT_MS, MIN_INTERVAL_MS, CACHE_MS} = StreetViewKP;
   const settings = {
     enabled: saved?.enabled !== false, collapsed: Boolean(saved?.collapsed),
-    route: typeof saved?.route === "string" && /^[a-z][a-z\d-]{0,39}$/.test(saved.route) ? saved.route : ""
+    route: platform.kind === "extension" && typeof saved?.route === "string" && /^[a-z][a-z\d-]{0,39}$/.test(saved.route) ? saved.route : ""
   };
   let stopped = false;
   const host = document.createElement("div");
@@ -95,23 +95,23 @@ function startStreetViewKP(platform, saved = {}) {
       :host([hidden]){display:none!important} *{box-sizing:border-box} [hidden]{display:none!important}
       .panel{width:310px;max-width:calc(100vw - 24px);border:1px solid #a7c3b1;border-radius:12px;background:#fff;box-shadow:0 3px 15px #0003;overflow:hidden}
       header{background:#087f3e;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:8px 12px;gap:12px}
-      header strong{font-size:14px}button,input{font:inherit}button{cursor:pointer;border:1px solid #a7c3b1;background:#fff;color:#126138;border-radius:6px;min-height:32px;padding:4px 9px;font-size:13px}
+      header strong{font-size:14px}button{font:inherit}button{cursor:pointer;border:1px solid #a7c3b1;background:#fff;color:#126138;border-radius:6px;min-height:32px;padding:4px 9px;font-size:13px}
       header button{background:transparent;color:white;border-color:#ffffff80;font-size:15px;min-width:32px}
-      main{padding:12px}.route{font-size:14px;font-weight:700;overflow-wrap:anywhere}.reading{display:flex;align-items:baseline;gap:8px;margin:5px 0}.kp{font-size:32px;font-weight:800;line-height:1.3}.unit{font-size:14px}.direction{font-weight:700;font-size:15px}
+      main{padding:12px}.route{font-size:14px;font-weight:700;overflow-wrap:anywhere}.reading{display:flex;align-items:baseline;gap:8px;margin:5px 0}.kp{font-size:32px;font-weight:800;line-height:1.3}.unit{font-size:14px}.direction{font-weight:700;font-size:14px;white-space:nowrap}
       .status,.note,.coord{font-size:12px;line-height:1.5;margin:6px 0;overflow-wrap:anywhere}.note,.coord{color:#59675e}.error{color:#a52424}
-      .controls{display:flex;gap:6px;margin-top:8px}.filter{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12px}.filter input{width:120px;min-width:0;border:1px solid #a7c3b1;border-radius:5px;padding:6px;font-size:13px}
+      .controls{display:flex;gap:6px;margin-top:8px}.launcher{display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid #a7c3b1;border-radius:50%;background:#087f3e;color:#fff;font-weight:800;box-shadow:0 3px 12px #0003}
       a{color:#126138}.coords{font-variant-numeric:tabular-nums}
       @media(max-width:600px){:host{top:80px;right:8px}.panel{width:280px}.kp{font-size:28px}}
     </style>
-    <section class="panel" aria-label="Street View KP Viewer">
-      <header><strong id="title">Street View KP</strong><button id="collapse" type="button" aria-label="折りたたむ">−</button></header>
+    <button class="launcher" id="expand" type="button" aria-label="KPパネルを展開" aria-expanded="false" aria-controls="panel" hidden>KP</button>
+    <section class="panel" id="panel" aria-label="Street View KP Viewer">
+      <header><strong id="title">Street View KP</strong><span class="direction" id="direction" hidden></span><button id="collapse" type="button" aria-label="KPパネルを最小化" aria-expanded="true" aria-controls="panel">−</button></header>
       <main id="body">
         <div class="route" id="route">路線を判定します</div>
-        <div class="reading"><span class="direction" id="direction"></span><span class="kp" id="kp">--</span><span class="unit">KP</span></div>
+        <div class="reading"><span class="kp" id="kp">--</span><span class="unit">KP</span></div>
         <p class="status" id="status" role="status">地点の取得待ち</p>
         <p class="coord coords" id="coord"></p>
         <div class="controls"><button id="toggle" type="button">一時停止</button><button id="refresh" type="button">更新</button><a id="viewer" hidden target="_blank" rel="noopener noreferrer">路線図</a></div>
-        <form id="filter" class="filter"><label for="routeInput">路線ID</label><input id="routeInput" placeholder="自動 / e28" maxlength="40" autocomplete="off"><button type="submit">適用</button></form>
         <p class="note">URL座標に基づく参考値です。表示地点の座標をKP Viewer APIへ送信します。</p>
       </main>
     </section>`;
@@ -121,14 +121,13 @@ function startStreetViewKP(platform, saved = {}) {
   const persist = () => platform.save({...settings});
   function status(text, error = false) { $("status").textContent = text; $("status").classList.toggle("error", error); }
   function clearReading(message) {
-    $("kp").textContent = "--"; $("direction").textContent = ""; $("route").textContent = settings.route ? settings.route.toUpperCase() : "自動判定";
+    $("kp").textContent = "--"; $("direction").textContent = ""; $("direction").hidden = true; $("route").textContent = settings.route ? settings.route.toUpperCase() : "自動判定";
     $("viewer").hidden = true; $("title").textContent = "Street View KP"; status(message);
   }
   function cancel() { const old = active; active = null; old?.request?.abort(); }
   function applySettings() {
-    $("body").hidden = settings.collapsed; $("collapse").textContent = settings.collapsed ? "+" : "−";
-    $("collapse").setAttribute("aria-label", settings.collapsed ? "展開する" : "折りたたむ");
-    $("collapse").setAttribute("aria-expanded", String(!settings.collapsed));
+    $("panel").hidden = settings.collapsed;
+    $("expand").hidden = !settings.collapsed;
     $("toggle").textContent = settings.enabled ? "一時停止" : "再開";
     $("refresh").disabled = !settings.enabled;
   }
@@ -136,7 +135,7 @@ function startStreetViewKP(platform, saved = {}) {
     const view = resultView(data);
     if (view.outside) { clearReading(`収録本線外（最寄り線形まで約${view.distance}m）`); return; }
     $("route").textContent = view.route + (view.section ? ` / ${view.section}` : "");
-    $("direction").textContent = view.direction; $("kp").textContent = view.kp;
+    $("direction").textContent = view.direction; $("direction").hidden = false; $("kp").textContent = view.kp;
     $("title").textContent = `${data.route.toUpperCase()} ${view.kp} KP`;
     status(`線形まで約${view.distance}m${view.ambiguous ? " / 路線・方向の判定が曖昧です" : " / 座標からの推定"}`);
     const link = new URL("https://highway-kp-viewer.pages.dev/viewer");
@@ -191,13 +190,14 @@ function startStreetViewKP(platform, saved = {}) {
       onabort: () => { if (active === token) active = null; }
     });
   }
-  $("routeInput").value = settings.route;
-  $("filter").addEventListener("submit", event => {
-    event.preventDefault(); const value = $("routeInput").value.trim().toLowerCase();
-    if (value && !/^[a-z][a-z\d-]{0,39}$/.test(value)) { status("路線IDはe28、e1aなどの英数字・ハイフンで入力してください。", true); return; }
-    settings.route = value; persist(); currentKey = ""; tick();
-  });
-  $("collapse").onclick = () => { settings.collapsed = !settings.collapsed; persist(); applySettings(); };
+  function setCollapsed(collapsed) {
+    settings.collapsed = collapsed;
+    persist();
+    applySettings();
+    $(collapsed ? "expand" : "collapse").focus({preventScroll: true});
+  }
+  $("collapse").onclick = () => setCollapsed(true);
+  $("expand").onclick = () => setCollapsed(false);
   $("toggle").onclick = () => { settings.enabled = !settings.enabled; persist(); invalidate(settings.enabled ? "再開します…" : "一時停止中"); applySettings(); tick(); };
   $("refresh").onclick = () => { if (!settings.enabled) return; cache.delete(currentKey); invalidate("更新待ち…"); tick(); };
   document.addEventListener("visibilitychange", () => {
@@ -215,7 +215,7 @@ function startStreetViewKP(platform, saved = {}) {
       const changed = route !== settings.route || enabled !== settings.enabled;
       settings.route = route; settings.enabled = enabled;
       if(typeof patch.collapsed === "boolean") settings.collapsed = patch.collapsed;
-      $("routeInput").value = route; applySettings();
+      applySettings();
       if(changed) { currentKey = ""; invalidate(enabled ? "設定を更新しました…" : "一時停止中"); tick(); }
     },
     stop() { if(stopped)return; stopped=true; generation++; pending=false; cancel(); clearInterval(timer); host.remove(); }
