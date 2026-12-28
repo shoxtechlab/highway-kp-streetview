@@ -142,6 +142,11 @@ test("position editor supports road-specific direction names and preserves the l
   assert.equal(el("jump-kp").value,"44.40");
   el("jump-kp").keydown({key:"ArrowUp",shiftKey:true,preventDefault(){},stopPropagation(){}});
   assert.equal(el("jump-kp").value,"45.40");
+  const wheel=(deltaY,timeStamp)=>el("kp-slot").wheel({deltaY,deltaX:0,timeStamp,cancelable:true,preventDefault(){},stopPropagation(){}});
+  el("jump-kp").value="44.45";
+  wheel(-26,1); assert.equal(el("jump-kp").value,"44.45");
+  wheel(-26,2); assert.equal(el("jump-kp").value,"44.50");
+  wheel(100,3); assert.equal(el("jump-kp").value,"44.40");
   assert.equal(h.requests.length,1);
   el("jump-kp").value="44.4";
   el("jump-direction").value="up";

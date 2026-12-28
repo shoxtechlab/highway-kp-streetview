@@ -89,13 +89,55 @@ const StreetViewKP = (() => {
     const next = onMark ? rounded + direction : direction > 0 ? Math.ceil(tenths) : Math.floor(tenths);
     return (Math.max(0, next) / 10).toFixed(2);
   }
+  function bindKpWheel(field, canAdjust, adjust) {
+    let remainder = 0, lastAt = -Infinity;
+    field.addEventListener("wheel", event => {
+      if (!event.cancelable || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey
+          || !event.deltaY || Math.abs(event.deltaX) >= Math.abs(event.deltaY) || !canAdjust()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.timeStamp - lastAt > 180 || Math.sign(remainder) !== Math.sign(event.deltaY)) remainder = 0;
+      lastAt = event.timeStamp;
+      remainder += event.deltaMode ? Math.sign(event.deltaY) * 48 : event.deltaY;
+      if (Math.abs(remainder) < 48) return;
+      adjust(remainder < 0 ? 1 : -1);
+      remainder = 0;
+    }, { passive: false });
+    field.addEventListener("mouseleave", () => { remainder = 0; });
+  }
+  function bindKpRepeat(button, adjust) {
+    let delay, repeat, repeated = false;
+    function stop() {
+      clearTimeout(delay);
+      clearInterval(repeat);
+    }
+    button.addEventListener("pointerdown", event => {
+      if (!event.isPrimary || event.button !== 0 || button.disabled) return;
+      stop();
+      repeated = false;
+      button.setPointerCapture(event.pointerId);
+      delay = setTimeout(() => {
+        if (button.disabled) return;
+        repeated = true;
+        adjust();
+        repeat = setInterval(() => { if (button.disabled || button.closest("[hidden]")) stop(); else adjust(); }, 75);
+      }, 330);
+    });
+    for (const event of ["pointerup", "pointercancel", "lostpointercapture", "blur"]) {
+      button.addEventListener(event, stop);
+    }
+    button.onclick = event => {
+      if (!event?.detail || !repeated) adjust();
+      repeated = false;
+    };
+  }
   function retryDelay(status, headers, now) {
     if (![429, 503].includes(status)) return 0;
     const value = /^retry-after:\s*(.+)$/im.exec(headers || "")?.[1]?.trim();
     const seconds = value && /^\d+(?:\.\d+)?$/.test(value) ? Number(value) * 1000 : Date.parse(value || "") - now;
     return Math.max(status === 429 ? 60000 : 30000, Number.isFinite(seconds) ? seconds : 0);
   }
-  return {parseStreetViewUrl, coordinateKey, nearestUrl, resultView, positionUrl, directionOptions, panoramaUrl, stepKp, retryDelay, WAIT_MS, MIN_INTERVAL_MS, CACHE_MS};
+  return {parseStreetViewUrl, coordinateKey, nearestUrl, resultView, positionUrl, directionOptions, panoramaUrl, stepKp, bindKpWheel, bindKpRepeat, retryDelay, WAIT_MS, MIN_INTERVAL_MS, CACHE_MS};
 })();
 function startStreetViewKP(platform, saved = {}) {
   const {parseStreetViewUrl, coordinateKey, nearestUrl, resultView, retryDelay, WAIT_MS, MIN_INTERVAL_MS, CACHE_MS} = StreetViewKP;
@@ -149,7 +191,7 @@ function startStreetViewKP(platform, saved = {}) {
           <div class="detail-reading jump-fields" id="detail-reading" hidden>
             <button class="jump-trigger" id="detail-direction" type="button"></button>
             <select id="jump-direction" aria-label="方向" hidden><option id="jump-up" value="up"></option><option id="jump-down" value="down"></option></select>
-            <div class="kp-slot"><button class="jump-trigger detail-kp" id="detail-kp" type="button"></button><input id="jump-kp" aria-label="キロポスト" type="text" inputmode="decimal" autocomplete="off" hidden><span class="kp-unit">KP</span><div class="kp-step" id="kp-step" hidden><button id="kp-up" type="button" aria-label="次の0.1 KP目盛りへ" title="次の0.1 KP目盛りへ">△</button><button id="kp-down" type="button" aria-label="前の0.1 KP目盛りへ" title="前の0.1 KP目盛りへ">▽</button></div></div>
+            <div class="kp-slot" id="kp-slot"><button class="jump-trigger detail-kp" id="detail-kp" type="button"></button><input id="jump-kp" aria-label="キロポスト" type="text" inputmode="decimal" autocomplete="off" hidden><span class="kp-unit">KP</span><div class="kp-step" id="kp-step" hidden><button id="kp-up" type="button" aria-label="次の0.1 KP目盛りへ" title="次の0.1 KP目盛りへ">△</button><button id="kp-down" type="button" aria-label="前の0.1 KP目盛りへ" title="前の0.1 KP目盛りへ">▽</button></div></div>
           </div>
           <p class="status" id="status" role="status">地点の取得待ち</p>
           <p class="coord coords" id="coord"></p>
@@ -392,8 +434,9 @@ function startStreetViewKP(platform, saved = {}) {
     $("jump-kp").value = StreetViewKP.stepKp($("jump-kp").value, direction, large);
     $("jump-error").textContent = "";
   }
-  $("kp-up").onclick = () => adjustKp(1);
-  $("kp-down").onclick = () => adjustKp(-1);
+  StreetViewKP.bindKpWheel($("kp-slot"), () => Boolean(editing && !jump), adjustKp);
+  StreetViewKP.bindKpRepeat($("kp-up"), () => adjustKp(1));
+  StreetViewKP.bindKpRepeat($("kp-down"), () => adjustKp(-1));
   $("jump-kp").addEventListener("keydown", event => {
     if (event.isComposing) return;
     if (event.key === "ArrowUp" || event.key === "ArrowDown") {

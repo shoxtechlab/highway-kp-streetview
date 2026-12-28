@@ -50,7 +50,7 @@ function startStreetViewKP(platform, saved = {}) {
           <div class="detail-reading jump-fields" id="detail-reading" hidden>
             <button class="jump-trigger" id="detail-direction" type="button"></button>
             <select id="jump-direction" aria-label="方向" hidden><option id="jump-up" value="up"></option><option id="jump-down" value="down"></option></select>
-            <div class="kp-slot"><button class="jump-trigger detail-kp" id="detail-kp" type="button"></button><input id="jump-kp" aria-label="キロポスト" type="text" inputmode="decimal" autocomplete="off" hidden><span class="kp-unit">KP</span><div class="kp-step" id="kp-step" hidden><button id="kp-up" type="button" aria-label="次の0.1 KP目盛りへ" title="次の0.1 KP目盛りへ">△</button><button id="kp-down" type="button" aria-label="前の0.1 KP目盛りへ" title="前の0.1 KP目盛りへ">▽</button></div></div>
+            <div class="kp-slot" id="kp-slot"><button class="jump-trigger detail-kp" id="detail-kp" type="button"></button><input id="jump-kp" aria-label="キロポスト" type="text" inputmode="decimal" autocomplete="off" hidden><span class="kp-unit">KP</span><div class="kp-step" id="kp-step" hidden><button id="kp-up" type="button" aria-label="次の0.1 KP目盛りへ" title="次の0.1 KP目盛りへ">△</button><button id="kp-down" type="button" aria-label="前の0.1 KP目盛りへ" title="前の0.1 KP目盛りへ">▽</button></div></div>
           </div>
           <p class="status" id="status" role="status">地点の取得待ち</p>
           <p class="coord coords" id="coord"></p>
@@ -293,8 +293,9 @@ function startStreetViewKP(platform, saved = {}) {
     $("jump-kp").value = StreetViewKP.stepKp($("jump-kp").value, direction, large);
     $("jump-error").textContent = "";
   }
-  $("kp-up").onclick = () => adjustKp(1);
-  $("kp-down").onclick = () => adjustKp(-1);
+  StreetViewKP.bindKpWheel($("kp-slot"), () => Boolean(editing && !jump), adjustKp);
+  StreetViewKP.bindKpRepeat($("kp-up"), () => adjustKp(1));
+  StreetViewKP.bindKpRepeat($("kp-down"), () => adjustKp(-1));
   $("jump-kp").addEventListener("keydown", event => {
     if (event.isComposing) return;
     if (event.key === "ArrowUp" || event.key === "ArrowDown") {

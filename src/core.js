@@ -86,11 +86,53 @@ const StreetViewKP = (() => {
     const next = onMark ? rounded + direction : direction > 0 ? Math.ceil(tenths) : Math.floor(tenths);
     return (Math.max(0, next) / 10).toFixed(2);
   }
+  function bindKpWheel(field, canAdjust, adjust) {
+    let remainder = 0, lastAt = -Infinity;
+    field.addEventListener("wheel", event => {
+      if (!event.cancelable || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey
+          || !event.deltaY || Math.abs(event.deltaX) >= Math.abs(event.deltaY) || !canAdjust()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.timeStamp - lastAt > 180 || Math.sign(remainder) !== Math.sign(event.deltaY)) remainder = 0;
+      lastAt = event.timeStamp;
+      remainder += event.deltaMode ? Math.sign(event.deltaY) * 48 : event.deltaY;
+      if (Math.abs(remainder) < 48) return;
+      adjust(remainder < 0 ? 1 : -1);
+      remainder = 0;
+    }, { passive: false });
+    field.addEventListener("mouseleave", () => { remainder = 0; });
+  }
+  function bindKpRepeat(button, adjust) {
+    let delay, repeat, repeated = false;
+    function stop() {
+      clearTimeout(delay);
+      clearInterval(repeat);
+    }
+    button.addEventListener("pointerdown", event => {
+      if (!event.isPrimary || event.button !== 0 || button.disabled) return;
+      stop();
+      repeated = false;
+      button.setPointerCapture(event.pointerId);
+      delay = setTimeout(() => {
+        if (button.disabled) return;
+        repeated = true;
+        adjust();
+        repeat = setInterval(() => { if (button.disabled || button.closest("[hidden]")) stop(); else adjust(); }, 75);
+      }, 330);
+    });
+    for (const event of ["pointerup", "pointercancel", "lostpointercapture", "blur"]) {
+      button.addEventListener(event, stop);
+    }
+    button.onclick = event => {
+      if (!event?.detail || !repeated) adjust();
+      repeated = false;
+    };
+  }
   function retryDelay(status, headers, now) {
     if (![429, 503].includes(status)) return 0;
     const value = /^retry-after:\s*(.+)$/im.exec(headers || "")?.[1]?.trim();
     const seconds = value && /^\d+(?:\.\d+)?$/.test(value) ? Number(value) * 1000 : Date.parse(value || "") - now;
     return Math.max(status === 429 ? 60000 : 30000, Number.isFinite(seconds) ? seconds : 0);
   }
-  return {parseStreetViewUrl, coordinateKey, nearestUrl, resultView, positionUrl, directionOptions, panoramaUrl, stepKp, retryDelay, WAIT_MS, MIN_INTERVAL_MS, CACHE_MS};
+  return {parseStreetViewUrl, coordinateKey, nearestUrl, resultView, positionUrl, directionOptions, panoramaUrl, stepKp, bindKpWheel, bindKpRepeat, retryDelay, WAIT_MS, MIN_INTERVAL_MS, CACHE_MS};
 })();
