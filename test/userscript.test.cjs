@@ -135,6 +135,15 @@ test("position editor supports road-specific direction names and preserves the l
   el("direction").click({currentTarget:{id:"direction"}});
   assert.equal(el("jump-up").textContent,"内回り");
   assert.equal(el("jump-down").textContent,"外回り");
+  el("jump-kp").value="44.45";
+  el("kp-up").onclick();
+  assert.equal(el("jump-kp").value,"44.50");
+  el("kp-down").onclick();
+  assert.equal(el("jump-kp").value,"44.40");
+  el("jump-kp").keydown({key:"ArrowUp",shiftKey:true,preventDefault(){},stopPropagation(){}});
+  assert.equal(el("jump-kp").value,"45.40");
+  assert.equal(h.requests.length,1);
+  el("jump-kp").value="44.4";
   el("jump-direction").value="up";
   el("jump-form").submit({preventDefault(){}});
   const url=new URL(h.requests[1].options.url);

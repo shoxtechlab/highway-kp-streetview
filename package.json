@@ -1,6 +1,6 @@
 {
   "name": "highway-kp-streetview",
-  "version": "0.2.6-beta.1",
+  "version": "0.2.7-beta.1",
   "private": true,
   "description": "Google Street View KP overlay userscript",
   "scripts": {

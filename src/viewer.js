@@ -35,6 +35,10 @@ function startStreetViewKP(platform, saved = {}) {
       .kp-slot{position:relative;display:grid;min-width:0}.kp-slot input,.kp-slot .detail-kp{width:100%;padding-right:34px}.kp-unit{position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:13px;color:#52665a;pointer-events:none}
       .detail-reading .detail-kp::after{content:none}
       .jump-tools{display:flex;gap:6px;margin:8px 0 0;min-height:36px}.jump-tools button,.jump-tools a{display:grid;place-items:center;min-height:36px}.jump-tools [type=submit],.jump-tools a{flex:1}.jump-error:empty{display:none}
+      .kp-slot:has(.kp-step:not([hidden])) input{padding-right:64px}
+      .kp-slot:has(.kp-step:not([hidden])) .kp-unit{right:33px}
+      .kp-step{position:absolute;inset:3px 3px 3px auto;width:24px;display:grid;grid-template-rows:1fr 1fr}
+      .kp-step button{min-height:0;padding:0;line-height:1;font-size:13px;color:#18251f}
       @media(max-width:600px){:host{top:80px;right:8px}.panel{width:280px}}
     </style>
     <button class="launcher" id="expand" type="button" aria-label="KPパネルを展開" aria-expanded="false" aria-controls="panel" hidden>KP</button>
@@ -46,7 +50,7 @@ function startStreetViewKP(platform, saved = {}) {
           <div class="detail-reading jump-fields" id="detail-reading" hidden>
             <button class="jump-trigger" id="detail-direction" type="button"></button>
             <select id="jump-direction" aria-label="方向" hidden><option id="jump-up" value="up"></option><option id="jump-down" value="down"></option></select>
-            <div class="kp-slot"><button class="jump-trigger detail-kp" id="detail-kp" type="button"></button><input id="jump-kp" aria-label="キロポスト" type="text" inputmode="decimal" autocomplete="off" hidden><span class="kp-unit">KP</span></div>
+            <div class="kp-slot"><button class="jump-trigger detail-kp" id="detail-kp" type="button"></button><input id="jump-kp" aria-label="キロポスト" type="text" inputmode="decimal" autocomplete="off" hidden><span class="kp-unit">KP</span><div class="kp-step" id="kp-step" hidden><button id="kp-up" type="button" aria-label="次の0.1 KP目盛りへ" title="次の0.1 KP目盛りへ">△</button><button id="kp-down" type="button" aria-label="前の0.1 KP目盛りへ" title="前の0.1 KP目盛りへ">▽</button></div></div>
           </div>
           <p class="status" id="status" role="status">地点の取得待ち</p>
           <p class="coord coords" id="coord"></p>
@@ -154,8 +158,8 @@ function startStreetViewKP(platform, saved = {}) {
     $("panel").classList.toggle("editing", Boolean(editing));
     $("body").hidden = !detailed && !editing;
     for (const id of ["detail-direction", "detail-kp", "viewer"]) $(id).hidden = id === "viewer" ? !matched || Boolean(editing) : Boolean(editing);
-    for (const id of ["jump-direction", "jump-kp", "jump-submit", "jump-cancel"]) $(id).hidden = !editing;
-    $("jump-submit").disabled = Boolean(jump);
+    for (const id of ["jump-direction", "jump-kp", "jump-submit", "jump-cancel", "kp-step"]) $(id).hidden = !editing;
+    $("jump-submit").disabled = $("kp-up").disabled = $("kp-down").disabled = Boolean(jump);
     layout();
     $("details").textContent = detailed ? "▴" : "＋";
     $("details").setAttribute("aria-expanded", String(detailed));
@@ -261,12 +265,12 @@ function startStreetViewKP(platform, saved = {}) {
     catch (error) { $("jump-error").textContent = error.message; return; }
     const token = {request:null};
     jump = token;
-    $("jump-submit").disabled = true;
+    $("jump-submit").disabled = $("kp-up").disabled = $("kp-down").disabled = true;
     $("jump-error").textContent = "";
     const fail = message => {
       if (jump !== token) return;
       jump = null;
-      $("jump-submit").disabled = false;
+      $("jump-submit").disabled = $("kp-up").disabled = $("kp-down").disabled = false;
       $("jump-error").textContent = message;
     };
     token.request = platform.request({
@@ -284,8 +288,20 @@ function startStreetViewKP(platform, saved = {}) {
       ontimeout: () => fail("通信がタイムアウトしました。")
     });
   });
+  function adjustKp(direction, large = false) {
+    if (!editing || jump) return;
+    $("jump-kp").value = StreetViewKP.stepKp($("jump-kp").value, direction, large);
+    $("jump-error").textContent = "";
+  }
+  $("kp-up").onclick = () => adjustKp(1);
+  $("kp-down").onclick = () => adjustKp(-1);
   $("jump-kp").addEventListener("keydown", event => {
     if (event.isComposing) return;
+    if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+      event.preventDefault(); event.stopPropagation();
+      adjustKp(event.key === "ArrowUp" ? 1 : -1, event.shiftKey);
+      return;
+    }
     if (event.key === "Enter") { event.preventDefault(); event.stopPropagation(); $("jump-form").requestSubmit(); }
   });
   function setMode(mode, focusId) {

@@ -75,13 +75,27 @@ const StreetViewKP = (() => {
     }
     return url.href;
   }
+  function stepKp(text, direction, large = false) {
+    const input = text.trim();
+    const parsed = /^\d+(?:\.\d*)?$/.test(input) ? Number(input) : 0;
+    const kp = Number.isFinite(parsed) ? parsed : 0;
+    if (large) {
+      const decimals = Math.min(input.split(".")[1]?.length ?? 0, 12);
+      return Math.max(0, kp + direction).toFixed(decimals);
+    }
+    const tenths = kp * 10;
+    const rounded = Math.round(tenths);
+    const onMark = Math.abs(tenths - rounded) < 1e-9;
+    const next = onMark ? rounded + direction : direction > 0 ? Math.ceil(tenths) : Math.floor(tenths);
+    return (Math.max(0, next) / 10).toFixed(2);
+  }
   function retryDelay(status, headers, now) {
     if (![429, 503].includes(status)) return 0;
     const value = /^retry-after:\s*(.+)$/im.exec(headers || "")?.[1]?.trim();
     const seconds = value && /^\d+(?:\.\d+)?$/.test(value) ? Number(value) * 1000 : Date.parse(value || "") - now;
     return Math.max(status === 429 ? 60000 : 30000, Number.isFinite(seconds) ? seconds : 0);
   }
-  return {parseStreetViewUrl, coordinateKey, nearestUrl, resultView, positionUrl, directionOptions, panoramaUrl, retryDelay, WAIT_MS, MIN_INTERVAL_MS, CACHE_MS};
+  return {parseStreetViewUrl, coordinateKey, nearestUrl, resultView, positionUrl, directionOptions, panoramaUrl, stepKp, retryDelay, WAIT_MS, MIN_INTERVAL_MS, CACHE_MS};
 })();
 "use strict";
 const requests = new Map(), cache = new Map();
