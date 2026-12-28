@@ -117,9 +117,9 @@ test("overlay drag keeps the icon collapsed and saves detailed panel geometry", 
   el("expand").onclick({detail:1});
   assert.equal(el("panel").hidden,false);
   el("details").onclick();
-  el("resize").pointerdown(pointer(360,260));
-  el("resize").pointermove(pointer(420,300));
-  el("resize").pointerup(pointer(420,300));
+  el("resize").pointerdown({...pointer(100,260),target:{closest:()=>el("resize")}});
+  el("resize").pointermove(pointer(40,300));
+  el("resize").pointerup(pointer(40,300));
   assert.ok(h.saved.scale > 1.2 && h.saved.scale < 1.3);
   assert.equal(el("panel").style.zoom,String(h.saved.scale));
   el("details").onclick();

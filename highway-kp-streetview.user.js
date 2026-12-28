@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Street View KP Viewer
 // @namespace    https://github.com/shoxtechlab/highway-kp-streetview
-// @version      0.2.5-beta.1
+// @version      0.2.6-beta.1
 // @description  GoogleストリートビューのURL座標から、収録路線・方向・路線KPを表示します。
 // @author       shoxtechlab
 // @match        https://www.google.com/maps
@@ -126,16 +126,23 @@ function startStreetViewKP(platform, saved = {}) {
       :host([hidden]){display:none!important} *{box-sizing:border-box} [hidden]{display:none!important}
       .panel{width:310px;max-width:calc(100vw - 24px);border:1px solid #a7c3b1;border-radius:12px;background:#fff;box-shadow:0 3px 15px #0003;overflow:hidden}
       header{background:#087f3e;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:8px 12px;gap:12px}
-      header strong{font-size:14px;overflow-wrap:anywhere}.header-actions{display:flex;gap:4px;flex-shrink:0}.panel.compact{width:max-content}.panel.compact header{gap:8px}.panel.compact header strong{white-space:nowrap}.summary-part + .summary-part:not([hidden])::before{content:" ";white-space:pre}button{font:inherit}button{cursor:pointer;border:1px solid #a7c3b1;background:#fff;color:#126138;border-radius:6px;min-height:32px;padding:4px 9px;font-size:13px}
+      header strong{font-size:17px;overflow-wrap:anywhere}.header-actions{display:flex;gap:4px;flex-shrink:0}.panel.compact{width:max-content}.panel.compact header{gap:8px}.panel.compact header strong{white-space:nowrap}.summary-part + .summary-part:not([hidden])::before{content:" ";white-space:pre}button{font:inherit}button{cursor:pointer;border:1px solid #a7c3b1;background:#fff;color:#126138;border-radius:6px;min-height:32px;padding:4px 9px;font-size:13px}
       header .jump-trigger{min-height:0;min-width:0;padding:0 3px;border:0;font-size:inherit;font-weight:inherit} .jump-trigger{cursor:pointer}.detail-reading .jump-trigger{background:#f6f9f6;border-color:#c3cfc6}.detail-reading .detail-kp{font-size:32px;font-weight:800}.detail-reading .detail-kp::after{content:" KP";font-size:15px;color:#52665a}.jump-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);gap:10px}.jump-fields label{display:grid;gap:4px;font-size:12px}.jump-fields input,.jump-fields select{font:inherit;font-size:16px;min-width:0;padding:8px;border:1px solid #a7c3b1;border-radius:8px;background:#f6f9f6;color:#173523}.jump-tools{display:grid;gap:6px;margin-top:12px}.jump-tools [type=submit]{background:#087f3e;color:white}.editing .route{text-align:center}.jump-error{color:#a52424;font-size:12px}.jump-title{font-size:14px;font-weight:700;text-align:center;margin:0 0 12px}header button{background:transparent;color:white;border-color:#ffffff80;font-size:15px;min-width:32px}
       header,.launcher,.resize{touch-action:none;user-select:none}header,.launcher{cursor:grab}
       .panel.detail{display:flex;flex-direction:column;position:relative;max-width:var(--detail-max-width);max-height:var(--detail-max-height)}
       .detail-reading{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:0 8px;margin:6px 0 12px;font-weight:700}.detail-kp{font-size:38px;line-height:1.1;font-variant-numeric:tabular-nums}.route{text-align:center}.panel.detail header{flex-shrink:0}.panel.detail main{overflow:auto;padding-bottom:28px}
-      .resize{position:absolute;right:2px;bottom:2px;width:24px;min-height:24px;padding:0;border:0;background:white;cursor:nwse-resize;line-height:1}
+      .resize{position:absolute;left:2px;bottom:2px;width:24px;min-height:24px;padding:0;border:0;background:white;cursor:nesw-resize;line-height:1}
       main{padding:12px}.route{font-size:14px;font-weight:700;overflow-wrap:anywhere}.direction{font-weight:700;font-size:14px;white-space:nowrap}
       .status,.note,.coord{font-size:12px;line-height:1.5;margin:6px 0;overflow-wrap:anywhere}.note,.coord{color:#59675e}.error{color:#a52424}
       .controls{display:flex;gap:6px;margin-top:8px}.launcher{display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid #a7c3b1;border-radius:50%;background:#087f3e;color:#fff;font-weight:800;box-shadow:0 3px 12px #0003}
       .viewer-link{display:inline-block;padding:6px 10px;border:1px solid #a7c3b1;border-radius:6px;color:#126138;font-size:13px;font-weight:700;text-decoration:none}.coords{font-variant-numeric:tabular-nums}
+      .route{font-size:16px;margin:0 0 12px}
+      .detail-reading,.jump-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);gap:10px;margin:0;align-items:stretch}
+      .detail-reading .jump-trigger,.jump-fields select,.jump-fields input{height:54px;padding:5px 8px;min-width:0;margin:0;line-height:1;min-height:54px;font-size:20px;font-weight:750;color:#18251f;text-align:left;border:1px solid #c3cfc6;border-radius:8px;background:#f6f9f6}
+      .detail-reading .detail-kp,.jump-fields input{font-size:30px;font-variant-numeric:tabular-nums}
+      .kp-slot{position:relative;display:grid;min-width:0}.kp-slot input,.kp-slot .detail-kp{width:100%;padding-right:34px}.kp-unit{position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:13px;color:#52665a;pointer-events:none}
+      .detail-reading .detail-kp::after{content:none}
+      .jump-tools{display:flex;gap:6px;margin:8px 0 0;min-height:36px}.jump-tools button,.jump-tools a{display:grid;place-items:center;min-height:36px}.jump-tools [type=submit],.jump-tools a{flex:1}.jump-error:empty{display:none}
       @media(max-width:600px){:host{top:80px;right:8px}.panel{width:280px}}
     </style>
     <button class="launcher" id="expand" type="button" aria-label="KPパネルを展開" aria-expanded="false" aria-controls="panel" hidden>KP</button>
@@ -143,14 +150,19 @@ function startStreetViewKP(platform, saved = {}) {
       <header id="drag"><strong id="detail-title" hidden>Street View KP</strong><strong id="compact-reading"><span class="summary-part" id="title">Street View KP</span><button class="summary-part jump-trigger" id="direction" type="button" hidden></button><button class="summary-part jump-trigger" id="kp" type="button" hidden>--</button><span class="summary-part" id="unit" hidden>KP</span></strong><div class="header-actions"><button id="collapse" type="button" aria-label="KPパネルを最小化">−</button><button id="details" type="button" aria-label="詳細を表示" aria-expanded="false" aria-controls="body">＋</button></div></header>
       <main id="body">
         <div class="route" id="route">路線を判定します</div>
-        <div class="detail-reading" id="detail-reading" hidden><button class="jump-trigger" id="detail-direction" type="button"></button><button class="jump-trigger detail-kp" id="detail-kp" type="button"></button></div>
-        <p class="status" id="status" role="status">地点の取得待ち</p>
-        <p class="coord coords" id="coord"></p>
-        <div class="controls"><a class="viewer-link" id="viewer" hidden target="_blank" rel="noopener noreferrer">路線図で見る</a></div>
-        <p class="note">撮影地点の座標をKP Viewerに送って、路線とKPを推定します。</p>
+        <form id="jump-form">
+          <div class="detail-reading jump-fields" id="detail-reading" hidden>
+            <button class="jump-trigger" id="detail-direction" type="button"></button>
+            <select id="jump-direction" aria-label="方向" hidden><option id="jump-up" value="up"></option><option id="jump-down" value="down"></option></select>
+            <div class="kp-slot"><button class="jump-trigger detail-kp" id="detail-kp" type="button"></button><input id="jump-kp" aria-label="キロポスト" type="text" inputmode="decimal" autocomplete="off" hidden><span class="kp-unit">KP</span></div>
+          </div>
+          <p class="status" id="status" role="status">地点の取得待ち</p>
+          <p class="coord coords" id="coord"></p>
+          <div class="jump-tools"><a class="viewer-link" id="viewer" hidden target="_blank" rel="noopener noreferrer">路線図で見る</a><button id="jump-submit" type="submit" hidden>位置を表示</button><button id="jump-cancel" type="button" hidden>キャンセル</button></div>
+          <p class="jump-error" id="jump-error" role="alert"></p>
+        </form>
       </main>
-      <main id="editor" hidden><p class="jump-title" id="jump-title"></p><form id="jump-form"><div class="jump-fields"><label>方向<select id="jump-direction"><option id="jump-up" value="up"></option><option id="jump-down" value="down"></option></select></label><label>キロポスト (KP)<input id="jump-kp" type="text" inputmode="decimal" autocomplete="off"></label></div><div class="jump-tools"><button id="jump-submit" type="submit">位置を表示</button><button id="jump-cancel" type="button">キャンセル</button></div><p class="jump-error" id="jump-error" role="alert"></p></form></main>
-      <button class="resize" id="resize" type="button" aria-label="詳細表示のサイズ変更（矢印キーでも操作可能）" title="ドラッグでサイズ変更" hidden>◢</button>
+      <button class="resize" id="resize" type="button" aria-label="詳細表示のサイズ変更（矢印キーでも操作可能）" title="ドラッグでサイズ変更" hidden>◣</button>
     </section>`;
   const $ = id => root.getElementById(id);
   let matched = null, editing = null, jump = null;
@@ -178,7 +190,7 @@ function startStreetViewKP(platform, saved = {}) {
   function bindDrag(element, resizing = false) {
     let start;
     element.addEventListener("pointerdown", event => {
-      if (!event.isPrimary || event.button !== 0 || (element !== $("expand") && event.target.closest("button"))) return;
+      if (!event.isPrimary || event.button !== 0 || (element !== $("expand") && !resizing && event.target.closest("button"))) return;
       start = {id:event.pointerId, x:event.clientX, y:event.clientY, box:host.getBoundingClientRect(), scale:renderedScale, moved:false};
       if (element === $("expand")) iconDragged = false;
       element.setPointerCapture(event.pointerId);
@@ -192,8 +204,9 @@ function startStreetViewKP(platform, saved = {}) {
       event.stopPropagation();
       const {left,top,width,height} = start.box;
       if (resizing) {
-        settings.position = [left,top];
-        settings.scale = clamp(start.scale * (1 + (width * dx + height * dy) / (width ** 2 + height ** 2)), 0.65, 2);
+        settings.scale = clamp(start.scale * (1 + (-width * dx + height * dy) / (width ** 2 + height ** 2)), 0.65, 2);
+        layout();
+        settings.position = [left + width - host.getBoundingClientRect().width, top];
       } else {
         settings.position = [
           clamp(left + dx, 0, window.innerWidth - width),
@@ -217,7 +230,7 @@ function startStreetViewKP(platform, saved = {}) {
   bindDrag($("expand"));
   bindDrag($("resize"), true);
   $("resize").addEventListener("keydown", event => {
-    const delta = {ArrowLeft:-0.05,ArrowRight:0.05,ArrowUp:-0.05,ArrowDown:0.05}[event.key];
+    const delta = {ArrowLeft:0.05,ArrowRight:-0.05,ArrowUp:-0.05,ArrowDown:0.05}[event.key];
     if (!delta) return;
     event.preventDefault();
     event.stopPropagation();
@@ -247,8 +260,9 @@ function startStreetViewKP(platform, saved = {}) {
     $("panel").classList.toggle("detail", detailed);
     $("resize").hidden = !detailed;
     $("panel").classList.toggle("editing", Boolean(editing));
-    $("body").hidden = !detailed || Boolean(editing);
-    $("editor").hidden = !editing;
+    $("body").hidden = !detailed && !editing;
+    for (const id of ["detail-direction", "detail-kp", "viewer"]) $(id).hidden = id === "viewer" ? !matched || Boolean(editing) : Boolean(editing);
+    for (const id of ["jump-direction", "jump-kp", "jump-submit", "jump-cancel"]) $(id).hidden = !editing;
     $("jump-submit").disabled = Boolean(jump);
     layout();
     $("details").textContent = detailed ? "▴" : "＋";
@@ -260,14 +274,13 @@ function startStreetViewKP(platform, saved = {}) {
     if (view.outside) { clearReading("登録路線外"); return; }
     matched = data;
     $("route").textContent = view.route + (view.section ? ` / ${view.section}` : "");
-    $("jump-title").textContent = $("route").textContent;
     $("direction").textContent = view.direction; $("direction").hidden = false; $("kp").textContent = view.kp;
     $("detail-direction").textContent = view.direction;
     $("detail-kp").textContent = view.kp;
     $("detail-reading").hidden = false;
     $("title").textContent = data.route.toUpperCase();
     $("kp").hidden = $("unit").hidden = false;
-    status(`線形まで約${view.distance}m${view.ambiguous ? " / 路線・方向の判定が曖昧です" : " / 座標からの推定"}`);
+    status(`本線まで約${view.distance}m${view.ambiguous ? " / 路線・方向の判定が曖昧です" : ""}`);
     const link = new URL("https://highway-kp-viewer.pages.dev/viewer");
     link.searchParams.set("route", data.route); link.searchParams.set("direction", data.direction || "down");
     // Viewer URL uses its internal route axis; the overlay itself always shows local KP.
