@@ -8,7 +8,11 @@
     const id = `${Date.now()}-${++sequence}`;
     const url = new URL(options.url);
     let cancelled = false;
-    chrome.runtime.sendMessage({type:"nearest", id, lat:Number(url.searchParams.get("lat")), lon:Number(url.searchParams.get("lon")), route:url.searchParams.get("route") || ""})
+    const route = url.searchParams.get("route") || "";
+    const message = url.pathname === "/api/position"
+      ? {type:"position", id, route, kp:Number(url.searchParams.get("kp")), direction:url.searchParams.get("direction"), section:url.searchParams.get("section") || ""}
+      : {type:"nearest", id, route, lat:Number(url.searchParams.get("lat")), lon:Number(url.searchParams.get("lon"))};
+    chrome.runtime.sendMessage(message)
       .then(response => { if (!cancelled) !response || response.networkError || !Number.isInteger(response.status) ? options.onerror() : options.onload(response); })
       .catch(() => { if (!cancelled) options.onerror(); });
     return {abort() {cancelled=true; void chrome.runtime.sendMessage({type:"cancel",id}).catch(()=>{}); options.onabort?.();}};

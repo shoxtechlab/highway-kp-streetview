@@ -37,12 +37,12 @@ test("rate-limit waits respect both server Retry-After and minimum waits", () =>
 function harness(extensionPresent = false) {
   let now=100000,tick,requests=[],saved;
   const elements=new Map(),menus=[];
-  const element=()=>({style:{setProperty(){}},setPointerCapture(){},textContent:"",hidden:false,disabled:false,value:"",focus(){},classList:{toggle(){},add(){}},setAttribute(){},addEventListener(type,cb){this[type]=cb;},append(){}});
+  const element=()=>({style:{setProperty(){}},setPointerCapture(){},textContent:"",hidden:false,disabled:false,value:"",focus(){},select(){},classList:{toggle(){},add(){}},setAttribute(){},addEventListener(type,cb){this[type]=cb;},append(){}});
   const root={set innerHTML(value){},getElementById(id){if(!elements.has(id))elements.set(id,element());return elements.get(id);}};
   const host=element();host.dataset={};host.offsetWidth=260;host.offsetHeight=160;host.getBoundingClientRect=()=>({left:100,top:100,width:260,height:160});host.remove=()=>{host.removed=true;};host.attachShadow=()=>root;
   const doc={hidden:false,documentElement:{append(){},hasAttribute(){return extensionPresent;}},createElement:()=>host,addEventListener(type,cb){this[type]=cb;}};
-  const location={href:"https://www.google.com/maps/@35,139,3a,75y,10h,90t"};
-  const context={URL,console,document:doc,location,Date:{now:()=>now,parse:Date.parse},window:{innerWidth:800,innerHeight:600,addEventListener(){},removeEventListener(){}},
+  const location={assign(url){this.href=url;},href:"https://www.google.com/maps/@35,139,3a,75y,10h,90t"};
+  const context={URL,URLSearchParams,console,document:doc,location,Date:{now:()=>now,parse:Date.parse},window:{innerWidth:800,innerHeight:600,addEventListener(){},removeEventListener(){}},
     GM_getValue:()=>({}),GM_setValue(_key,value){saved=value;},GM_registerMenuCommand(_name,cb){menus.push(cb);},setInterval(cb){tick=cb;return 1;},clearInterval(){tick=()=>{};},
     GM_xmlhttpRequest(options){const request={options,aborted:false,abort(){this.aborted=true;options.onabort();}};requests.push(request);return request;}};
   vm.runInNewContext(source,context);
@@ -126,4 +126,26 @@ test("overlay drag keeps the icon collapsed and saves detailed panel geometry", 
   assert.equal(el("panel").style.zoom,"");
   el("details").onclick();
   assert.equal(el("panel").style.zoom,String(h.saved.scale));
+});
+
+test("position editor supports road-specific direction names and preserves the local section", () => {
+  const h=harness(), el=id=>h.elements.get(id);
+  h.advance(901);
+  h.reply(0,{...response,route:"c4",section:"keno-east",direction:"down",directionLabel:"外回り"});
+  el("direction").click({currentTarget:{id:"direction"}});
+  assert.equal(el("jump-up").textContent,"内回り");
+  assert.equal(el("jump-down").textContent,"外回り");
+  el("jump-direction").value="up";
+  el("jump-form").submit({preventDefault(){}});
+  const url=new URL(h.requests[1].options.url);
+  assert.equal(url.pathname,"/api/position");
+  assert.equal(url.searchParams.get("kp"),"44.4");
+  assert.equal(url.searchParams.get("direction"),"up");
+  assert.equal(url.searchParams.get("section"),"keno-east");
+  h.reply(1,{url:"https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=35,139"});
+  assert.match(h.location.href,/map_action=pano/);
+  const east=harness();
+  east.advance(901);east.reply(0,{...response,route:"e50",directionLabel:"東行"});
+  east.elements.get("kp").click({currentTarget:{id:"kp"}});
+  assert.equal(east.elements.get("jump-up").textContent,"西行");
 });

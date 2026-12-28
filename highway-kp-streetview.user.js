@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Street View KP Viewer
 // @namespace    https://github.com/shoxtechlab/highway-kp-streetview
-// @version      0.2.4-beta.1
+// @version      0.2.5-beta.1
 // @description  GoogleストリートビューのURL座標から、収録路線・方向・路線KPを表示します。
 // @author       shoxtechlab
 // @match        https://www.google.com/maps
@@ -70,13 +70,41 @@ const StreetViewKP = (() => {
       direction, kp: String(Number(kp.toFixed(3))), distance: Math.round(data.distanceM), ambiguous: Boolean(data.ambiguous)
     };
   }
+  function positionUrl({route, direction, kp, section = ""}) {
+    if (!/^[a-z][a-z\d-]{0,39}$/.test(route || "") || !["up", "down"].includes(direction)
+        || !Number.isFinite(kp) || kp < 0 || (section && !/^[a-z\d][a-z\d-]{0,79}$/.test(section))) {
+      throw new Error("位置の指定を確認してください。");
+    }
+    const url = new URL("/api/position", API);
+    url.search = new URLSearchParams({route, direction, kp});
+    if (section) url.searchParams.set("section", section);
+    return url.href;
+  }
+  function directionOptions(data) {
+    const pairs = [["上り","下り"],["内回り","外回り"],["東行","西行"],["東行き","西行き"],["北行","南行"],["北行き","南行き"]];
+    const labels = {up:"上り", down:"下り", ...data.directionLabels};
+    if (!["up","down"].includes(data.direction) || !data.directionLabel) return labels;
+    labels[data.direction] = data.directionLabel;
+    const other = data.direction === "up" ? "down" : "up";
+    const names = pairs.find(pair => pair.includes(data.directionLabel));
+    if (names && !data.directionLabels?.[other]) labels[other] = names.find(name => name !== data.directionLabel);
+    return labels;
+  }
+  function panoramaUrl(value) {
+    const url = new URL(value);
+    if (url.origin !== "https://www.google.com" || url.pathname !== "/maps/@"
+        || url.searchParams.get("map_action") !== "pano" || !parseStreetViewUrl(url.href)) {
+      throw new Error("ストリートビューのリンクを取得できませんでした。");
+    }
+    return url.href;
+  }
   function retryDelay(status, headers, now) {
     if (![429, 503].includes(status)) return 0;
     const value = /^retry-after:\s*(.+)$/im.exec(headers || "")?.[1]?.trim();
     const seconds = value && /^\d+(?:\.\d+)?$/.test(value) ? Number(value) * 1000 : Date.parse(value || "") - now;
     return Math.max(status === 429 ? 60000 : 30000, Number.isFinite(seconds) ? seconds : 0);
   }
-  return {parseStreetViewUrl, coordinateKey, nearestUrl, resultView, retryDelay, WAIT_MS, MIN_INTERVAL_MS, CACHE_MS};
+  return {parseStreetViewUrl, coordinateKey, nearestUrl, resultView, positionUrl, directionOptions, panoramaUrl, retryDelay, WAIT_MS, MIN_INTERVAL_MS, CACHE_MS};
 })();
 function startStreetViewKP(platform, saved = {}) {
   const {parseStreetViewUrl, coordinateKey, nearestUrl, resultView, retryDelay, WAIT_MS, MIN_INTERVAL_MS, CACHE_MS} = StreetViewKP;
@@ -99,7 +127,7 @@ function startStreetViewKP(platform, saved = {}) {
       .panel{width:310px;max-width:calc(100vw - 24px);border:1px solid #a7c3b1;border-radius:12px;background:#fff;box-shadow:0 3px 15px #0003;overflow:hidden}
       header{background:#087f3e;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:8px 12px;gap:12px}
       header strong{font-size:14px;overflow-wrap:anywhere}.header-actions{display:flex;gap:4px;flex-shrink:0}.panel.compact{width:max-content}.panel.compact header{gap:8px}.panel.compact header strong{white-space:nowrap}.summary-part + .summary-part:not([hidden])::before{content:" ";white-space:pre}button{font:inherit}button{cursor:pointer;border:1px solid #a7c3b1;background:#fff;color:#126138;border-radius:6px;min-height:32px;padding:4px 9px;font-size:13px}
-      header button{background:transparent;color:white;border-color:#ffffff80;font-size:15px;min-width:32px}
+      header .jump-trigger{min-height:0;min-width:0;padding:0 3px;border:0;font-size:inherit;font-weight:inherit} .jump-trigger{cursor:pointer}.detail-reading .jump-trigger{background:#f6f9f6;border-color:#c3cfc6}.detail-reading .detail-kp{font-size:32px;font-weight:800}.detail-reading .detail-kp::after{content:" KP";font-size:15px;color:#52665a}.jump-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);gap:10px}.jump-fields label{display:grid;gap:4px;font-size:12px}.jump-fields input,.jump-fields select{font:inherit;font-size:16px;min-width:0;padding:8px;border:1px solid #a7c3b1;border-radius:8px;background:#f6f9f6;color:#173523}.jump-tools{display:grid;gap:6px;margin-top:12px}.jump-tools [type=submit]{background:#087f3e;color:white}.editing .route{text-align:center}.jump-error{color:#a52424;font-size:12px}.jump-title{font-size:14px;font-weight:700;text-align:center;margin:0 0 12px}header button{background:transparent;color:white;border-color:#ffffff80;font-size:15px;min-width:32px}
       header,.launcher,.resize{touch-action:none;user-select:none}header,.launcher{cursor:grab}
       .panel.detail{display:flex;flex-direction:column;position:relative;max-width:var(--detail-max-width);max-height:var(--detail-max-height)}
       .detail-reading{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:0 8px;margin:6px 0 12px;font-weight:700}.detail-kp{font-size:38px;line-height:1.1;font-variant-numeric:tabular-nums}.route{text-align:center}.panel.detail header{flex-shrink:0}.panel.detail main{overflow:auto;padding-bottom:28px}
@@ -112,18 +140,20 @@ function startStreetViewKP(platform, saved = {}) {
     </style>
     <button class="launcher" id="expand" type="button" aria-label="KPパネルを展開" aria-expanded="false" aria-controls="panel" hidden>KP</button>
     <section class="panel" id="panel" aria-label="Street View KP Viewer">
-      <header id="drag"><strong id="detail-title" hidden>Street View KP</strong><strong id="compact-reading"><span class="summary-part" id="title">Street View KP</span><span class="summary-part" id="direction" hidden></span><span class="summary-part" id="kp" hidden>--</span><span class="summary-part" id="unit" hidden>KP</span></strong><div class="header-actions"><button id="collapse" type="button" aria-label="KPパネルを最小化">−</button><button id="details" type="button" aria-label="詳細を表示" aria-expanded="false" aria-controls="body">＋</button></div></header>
+      <header id="drag"><strong id="detail-title" hidden>Street View KP</strong><strong id="compact-reading"><span class="summary-part" id="title">Street View KP</span><button class="summary-part jump-trigger" id="direction" type="button" hidden></button><button class="summary-part jump-trigger" id="kp" type="button" hidden>--</button><span class="summary-part" id="unit" hidden>KP</span></strong><div class="header-actions"><button id="collapse" type="button" aria-label="KPパネルを最小化">−</button><button id="details" type="button" aria-label="詳細を表示" aria-expanded="false" aria-controls="body">＋</button></div></header>
       <main id="body">
         <div class="route" id="route">路線を判定します</div>
-        <div class="detail-reading" id="detail-reading" hidden><span id="detail-direction"></span><strong class="detail-kp" id="detail-kp"></strong><span>KP</span></div>
+        <div class="detail-reading" id="detail-reading" hidden><button class="jump-trigger" id="detail-direction" type="button"></button><button class="jump-trigger detail-kp" id="detail-kp" type="button"></button></div>
         <p class="status" id="status" role="status">地点の取得待ち</p>
         <p class="coord coords" id="coord"></p>
         <div class="controls"><a class="viewer-link" id="viewer" hidden target="_blank" rel="noopener noreferrer">路線図で見る</a></div>
         <p class="note">撮影地点の座標をKP Viewerに送って、路線とKPを推定します。</p>
       </main>
+      <main id="editor" hidden><p class="jump-title" id="jump-title"></p><form id="jump-form"><div class="jump-fields"><label>方向<select id="jump-direction"><option id="jump-up" value="up"></option><option id="jump-down" value="down"></option></select></label><label>キロポスト (KP)<input id="jump-kp" type="text" inputmode="decimal" autocomplete="off"></label></div><div class="jump-tools"><button id="jump-submit" type="submit">位置を表示</button><button id="jump-cancel" type="button">キャンセル</button></div><p class="jump-error" id="jump-error" role="alert"></p></form></main>
       <button class="resize" id="resize" type="button" aria-label="詳細表示のサイズ変更（矢印キーでも操作可能）" title="ドラッグでサイズ変更" hidden>◢</button>
     </section>`;
   const $ = id => root.getElementById(id);
+  let matched = null, editing = null, jump = null;
   let current = null, currentKey = "", generation = 0, pending = false, readyAt = 0, lastStart = -Infinity, backoffUntil = 0, active = null;
   const cache = new Map();
   const persist = () => platform.save({...settings});
@@ -148,7 +178,7 @@ function startStreetViewKP(platform, saved = {}) {
   function bindDrag(element, resizing = false) {
     let start;
     element.addEventListener("pointerdown", event => {
-      if (!event.isPrimary || event.button !== 0 || event.target.closest(".header-actions")) return;
+      if (!event.isPrimary || event.button !== 0 || (element !== $("expand") && event.target.closest("button"))) return;
       start = {id:event.pointerId, x:event.clientX, y:event.clientY, box:host.getBoundingClientRect(), scale:renderedScale, moved:false};
       if (element === $("expand")) iconDragged = false;
       element.setPointerCapture(event.pointerId);
@@ -200,6 +230,8 @@ function startStreetViewKP(platform, saved = {}) {
   window.addEventListener("resize", layout);
   function status(text, error = false) { $("status").textContent = text; $("status").classList.toggle("error", error); }
   function clearReading(message) {
+    matched = null;
+    if (editing) closeEditor();
     $("detail-reading").hidden = true;
     $("kp").textContent = "--"; $("kp").hidden = $("unit").hidden = true; $("direction").textContent = ""; $("direction").hidden = true; $("route").textContent = settings.route ? settings.route.toUpperCase() : "自動判定";
     $("viewer").hidden = true; $("title").textContent = message === "登録路線外" ? message : "Street View KP"; status(message);
@@ -210,11 +242,14 @@ function startStreetViewKP(platform, saved = {}) {
     $("expand").hidden = settings.mode !== "icon";
     $("panel").classList.toggle("compact", settings.mode === "compact");
     const detailed = settings.mode === "detail";
-    $("detail-title").hidden = !detailed;
-    $("compact-reading").hidden = detailed;
+    $("detail-title").hidden = !detailed && !editing;
+    $("compact-reading").hidden = detailed || Boolean(editing);
     $("panel").classList.toggle("detail", detailed);
     $("resize").hidden = !detailed;
-    $("body").hidden = !detailed;
+    $("panel").classList.toggle("editing", Boolean(editing));
+    $("body").hidden = !detailed || Boolean(editing);
+    $("editor").hidden = !editing;
+    $("jump-submit").disabled = Boolean(jump);
     layout();
     $("details").textContent = detailed ? "▴" : "＋";
     $("details").setAttribute("aria-expanded", String(detailed));
@@ -223,7 +258,9 @@ function startStreetViewKP(platform, saved = {}) {
   function render(data) {
     const view = resultView(data);
     if (view.outside) { clearReading("登録路線外"); return; }
+    matched = data;
     $("route").textContent = view.route + (view.section ? ` / ${view.section}` : "");
+    $("jump-title").textContent = $("route").textContent;
     $("direction").textContent = view.direction; $("direction").hidden = false; $("kp").textContent = view.kp;
     $("detail-direction").textContent = view.direction;
     $("detail-kp").textContent = view.kp;
@@ -283,7 +320,71 @@ function startStreetViewKP(platform, saved = {}) {
       onabort: () => { if (active === token) active = null; }
     });
   }
+  function closeEditor() {
+    const trigger = editing;
+    editing = null;
+    const old = jump;
+    jump = null;
+    old?.request?.abort();
+    applySettings();
+    return trigger;
+  }
+  function editPosition(event) {
+    if (!matched || editing) return;
+    editing = event.currentTarget;
+    const labels = StreetViewKP.directionOptions(matched);
+    $("jump-up").textContent = labels.up;
+    $("jump-down").textContent = labels.down;
+    $("jump-direction").value = matched.direction;
+    $("jump-kp").value = resultView(matched).kp;
+    $("jump-error").textContent = "";
+    applySettings();
+    const field = $(editing.id.endsWith("direction") ? "jump-direction" : "jump-kp");
+    field.focus();
+    if (field.id === "jump-kp") field.select();
+  }
+  for (const id of ["direction", "kp", "detail-direction", "detail-kp"]) $(id).addEventListener("click", editPosition);
+  $("jump-cancel").onclick = () => closeEditor()?.focus();
+  $("jump-form").addEventListener("submit", event => {
+    event.preventDefault();
+    if (!editing || !matched || jump) return;
+    const value = $("jump-kp").value.trim();
+    const kp = /^\d+(?:\.\d+)?$/.test(value) ? Number(value) : NaN;
+    const direction = $("jump-direction").value;
+    let url;
+    try { url = StreetViewKP.positionUrl({route:matched.route, section:matched.section || "", kp, direction}); }
+    catch (error) { $("jump-error").textContent = error.message; return; }
+    const token = {request:null};
+    jump = token;
+    $("jump-submit").disabled = true;
+    $("jump-error").textContent = "";
+    const fail = message => {
+      if (jump !== token) return;
+      jump = null;
+      $("jump-submit").disabled = false;
+      $("jump-error").textContent = message;
+    };
+    token.request = platform.request({
+      method:"GET", url, anonymous:true, timeout:15000,
+      onload(response) {
+        if (jump !== token) return;
+        if (response.status !== 200) {
+          fail(response.status === 422 ? "この区間で表示できるKPを入力してください。" : "地点を取得できませんでした。");
+          return;
+        }
+        try { location.assign(StreetViewKP.panoramaUrl(JSON.parse(response.responseText).url)); }
+        catch (error) { fail(error.message); }
+      },
+      onerror: () => fail("地点を取得できませんでした。"),
+      ontimeout: () => fail("通信がタイムアウトしました。")
+    });
+  });
+  $("jump-kp").addEventListener("keydown", event => {
+    if (event.isComposing) return;
+    if (event.key === "Enter") { event.preventDefault(); event.stopPropagation(); $("jump-form").requestSubmit(); }
+  });
   function setMode(mode, focusId) {
+    if (editing) closeEditor();
     settings.mode = mode;
     persist();
     applySettings();
@@ -320,7 +421,7 @@ function startStreetViewKP(platform, saved = {}) {
       applySettings();
       if(changed) { currentKey = ""; invalidate(enabled ? "設定を更新しました…" : "一時停止中"); tick(); }
     },
-    stop() { if(stopped)return; stopped=true; generation++; pending=false; cancel(); clearInterval(timer); observer?.disconnect(); window.removeEventListener("resize", layout); host.remove(); }
+    stop() { if(stopped)return; stopped=true; generation++; pending=false; cancel(); clearInterval(timer); if (editing) closeEditor(); observer?.disconnect(); window.removeEventListener("resize", layout); host.remove(); }
   };
 }
 if (typeof module === "object" && module.exports) {

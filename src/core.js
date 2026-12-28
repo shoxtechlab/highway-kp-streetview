@@ -44,11 +44,39 @@ const StreetViewKP = (() => {
       direction, kp: String(Number(kp.toFixed(3))), distance: Math.round(data.distanceM), ambiguous: Boolean(data.ambiguous)
     };
   }
+  function positionUrl({route, direction, kp, section = ""}) {
+    if (!/^[a-z][a-z\d-]{0,39}$/.test(route || "") || !["up", "down"].includes(direction)
+        || !Number.isFinite(kp) || kp < 0 || (section && !/^[a-z\d][a-z\d-]{0,79}$/.test(section))) {
+      throw new Error("位置の指定を確認してください。");
+    }
+    const url = new URL("/api/position", API);
+    url.search = new URLSearchParams({route, direction, kp});
+    if (section) url.searchParams.set("section", section);
+    return url.href;
+  }
+  function directionOptions(data) {
+    const pairs = [["上り","下り"],["内回り","外回り"],["東行","西行"],["東行き","西行き"],["北行","南行"],["北行き","南行き"]];
+    const labels = {up:"上り", down:"下り", ...data.directionLabels};
+    if (!["up","down"].includes(data.direction) || !data.directionLabel) return labels;
+    labels[data.direction] = data.directionLabel;
+    const other = data.direction === "up" ? "down" : "up";
+    const names = pairs.find(pair => pair.includes(data.directionLabel));
+    if (names && !data.directionLabels?.[other]) labels[other] = names.find(name => name !== data.directionLabel);
+    return labels;
+  }
+  function panoramaUrl(value) {
+    const url = new URL(value);
+    if (url.origin !== "https://www.google.com" || url.pathname !== "/maps/@"
+        || url.searchParams.get("map_action") !== "pano" || !parseStreetViewUrl(url.href)) {
+      throw new Error("ストリートビューのリンクを取得できませんでした。");
+    }
+    return url.href;
+  }
   function retryDelay(status, headers, now) {
     if (![429, 503].includes(status)) return 0;
     const value = /^retry-after:\s*(.+)$/im.exec(headers || "")?.[1]?.trim();
     const seconds = value && /^\d+(?:\.\d+)?$/.test(value) ? Number(value) * 1000 : Date.parse(value || "") - now;
     return Math.max(status === 429 ? 60000 : 30000, Number.isFinite(seconds) ? seconds : 0);
   }
-  return {parseStreetViewUrl, coordinateKey, nearestUrl, resultView, retryDelay, WAIT_MS, MIN_INTERVAL_MS, CACHE_MS};
+  return {parseStreetViewUrl, coordinateKey, nearestUrl, resultView, positionUrl, directionOptions, panoramaUrl, retryDelay, WAIT_MS, MIN_INTERVAL_MS, CACHE_MS};
 })();
