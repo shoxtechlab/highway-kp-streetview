@@ -294,8 +294,21 @@ function startStreetViewKP(platform, saved = {}) {
     $("jump-error").textContent = "";
   }
   StreetViewKP.bindKpWheel($("kp-slot"), () => Boolean(editing && !jump), adjustKp);
-  StreetViewKP.bindKpRepeat($("kp-up"), () => adjustKp(1));
-  StreetViewKP.bindKpRepeat($("kp-down"), () => adjustKp(-1));
+  StreetViewKP.bindKpRepeat($("kp-up"), large => adjustKp(1, large));
+  StreetViewKP.bindKpRepeat($("kp-down"), large => adjustKp(-1, large));
+  const switchDirection = () => {
+    const select = $("jump-direction");
+    select.value = StreetViewKP.otherDirection(select.value);
+    $("jump-error").textContent = "";
+  };
+  StreetViewKP.bindKpWheel($("jump-direction"), () => Boolean(editing && !jump), switchDirection);
+  for (const id of ["direction", "detail-direction"]) {
+    const trigger = $(id);
+    StreetViewKP.bindKpWheel(trigger, () => Boolean(matched && !editing && !jump), () => {
+      editPosition({currentTarget:trigger});
+      switchDirection();
+    });
+  }
   $("jump-kp").addEventListener("keydown", event => {
     if (event.isComposing) return;
     if (event.key === "ArrowUp" || event.key === "ArrowDown") {

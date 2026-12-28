@@ -73,35 +73,45 @@ const StreetViewKP = (() => {
     return url.href;
   }
   function stepKp(text, direction, large = false) {
-    const input = text.trim();
-    const parsed = /^\d+(?:\.\d*)?$/.test(input) ? Number(input) : 0;
-    const kp = Number.isFinite(parsed) ? parsed : 0;
-    if (large) {
-      const decimals = Math.min(input.split(".")[1]?.length ?? 0, 12);
-      return Math.max(0, kp + direction).toFixed(decimals);
-    }
-    const tenths = kp * 10;
-    const rounded = Math.round(tenths);
-    const onMark = Math.abs(tenths - rounded) < 1e-9;
-    const next = onMark ? rounded + direction : direction > 0 ? Math.ceil(tenths) : Math.floor(tenths);
-    return (Math.max(0, next) / 10).toFixed(2);
+      const input = text.trim();
+      const parsed = /^\d+(?:\.\d*)?$/.test(input) ? Number(input) : 0;
+      const kp = Number.isFinite(parsed) ? parsed : 0;
+      if (large) {
+          const decimals = Math.min(input.split(".")[1]?.length ?? 0, 12);
+          return Math.max(0, kp + direction).toFixed(decimals);
+      }
+      const tenths = kp * 10;
+      const rounded = Math.round(tenths);
+      const onMark = Math.abs(tenths - rounded) < 1e-9;
+      const next = onMark ? rounded + direction : direction > 0 ? Math.ceil(tenths) : Math.floor(tenths);
+      return (Math.max(0, next) / 10).toFixed(2);
   }
+
   function bindKpWheel(field, canAdjust, adjust) {
-    let remainder = 0, lastAt = -Infinity;
+    let remainder = 0, lastAt = -Infinity, lastShift = false;
     field.addEventListener("wheel", event => {
-      if (!event.cancelable || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey
-          || !event.deltaY || Math.abs(event.deltaX) >= Math.abs(event.deltaY) || !canAdjust()) return;
+      const shift = Boolean(event.shiftKey);
+      const horizontal = event.deltaX || 0;
+      const delta = shift && !event.deltaY ? horizontal : event.deltaY;
+      if (!event.cancelable || event.ctrlKey || event.altKey || event.metaKey || !delta || !canAdjust()
+          || (!shift && Math.abs(horizontal) >= Math.abs(delta))) return;
       event.preventDefault();
       event.stopPropagation();
-      if (event.timeStamp - lastAt > 180 || Math.sign(remainder) !== Math.sign(event.deltaY)) remainder = 0;
+      if (event.timeStamp - lastAt > 180 || shift !== lastShift || Math.sign(remainder) !== Math.sign(delta)) remainder = 0;
       lastAt = event.timeStamp;
-      remainder += event.deltaMode ? Math.sign(event.deltaY) * 48 : event.deltaY;
+      lastShift = shift;
+      remainder += event.deltaMode ? Math.sign(delta) * 48 : delta;
       if (Math.abs(remainder) < 48) return;
-      adjust(remainder < 0 ? 1 : -1);
+      adjust(remainder < 0 ? 1 : -1, shift);
       remainder = 0;
     }, { passive: false });
     field.addEventListener("mouseleave", () => { remainder = 0; });
   }
+
+  function otherDirection(value) {
+    return value === "up" ? "down" : "up";
+  }
+
   function bindKpRepeat(button, adjust) {
     let delay, repeat, repeated = false;
     function stop() {
@@ -116,23 +126,24 @@ const StreetViewKP = (() => {
       delay = setTimeout(() => {
         if (button.disabled) return;
         repeated = true;
-        adjust();
-        repeat = setInterval(() => { if (button.disabled || button.closest("[hidden]")) stop(); else adjust(); }, 75);
+        adjust(event.shiftKey);
+        repeat = setInterval(() => { if (button.disabled || button.closest("[hidden]")) stop(); else adjust(event.shiftKey); }, 75);
       }, 330);
     });
     for (const event of ["pointerup", "pointercancel", "lostpointercapture", "blur"]) {
       button.addEventListener(event, stop);
     }
     button.onclick = event => {
-      if (!event?.detail || !repeated) adjust();
+      if (!event?.detail || !repeated) adjust(event?.shiftKey);
       repeated = false;
     };
   }
+
   function retryDelay(status, headers, now) {
     if (![429, 503].includes(status)) return 0;
     const value = /^retry-after:\s*(.+)$/im.exec(headers || "")?.[1]?.trim();
     const seconds = value && /^\d+(?:\.\d+)?$/.test(value) ? Number(value) * 1000 : Date.parse(value || "") - now;
     return Math.max(status === 429 ? 60000 : 30000, Number.isFinite(seconds) ? seconds : 0);
   }
-  return {parseStreetViewUrl, coordinateKey, nearestUrl, resultView, positionUrl, directionOptions, panoramaUrl, stepKp, bindKpWheel, bindKpRepeat, retryDelay, WAIT_MS, MIN_INTERVAL_MS, CACHE_MS};
+  return {parseStreetViewUrl, coordinateKey, nearestUrl, resultView, positionUrl, directionOptions, panoramaUrl, stepKp, bindKpWheel, bindKpRepeat, otherDirection, retryDelay, WAIT_MS, MIN_INTERVAL_MS, CACHE_MS};
 })();
